@@ -2,16 +2,37 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+negro = "#0b0b0c"
+gris = "#9a9a94"
+verde = "#1a7f4b"
+rojo = "#b42318"
+fondo = "#fbfbf9"
+
 colores_pie = [
-    "midnightblue",
-    "steelblue",
-    "lightsteelblue",
-    "darkorange",
-    "gold",
-    "mediumseagreen",
-    "firebrick",
-    "gray",
+    "#0b0b0c",
+    "#2e2e2c",
+    "#4a4a46",
+    "#66665f",
+    "#808079",
+    "#9a9a94",
+    "#b3b1ab",
+    "#c9c7c0",
+    "#dcdad3",
+    "#ebe9e3",
 ]
+
+
+def estilo(fig: go.Figure) -> go.Figure:
+    fig.update_layout(
+        font=dict(family="Inter Tight, Arial", color=negro, size=13),
+        title_font_size=16,
+        title_x=0.01,
+        paper_bgcolor=fondo,
+        plot_bgcolor=fondo,
+    )
+    fig.update_xaxes(gridcolor="#e6e4de", zeroline=False, linecolor=negro)
+    fig.update_yaxes(gridcolor="#e6e4de", zeroline=False)
+    return fig
 
 
 def grafico_evolucion(evolucion: pd.DataFrame) -> go.Figure:
@@ -21,8 +42,9 @@ def grafico_evolucion(evolucion: pd.DataFrame) -> go.Figure:
             x=evolucion["fecha"],
             y=evolucion["valor"],
             mode="lines",
-            line=dict(color="steelblue", width=2),
+            line=dict(color=negro, width=2),
             fill="tozeroy",
+            fillcolor="rgba(11, 11, 12, 0.06)",
             name="Valor de la cartera",
         )
     )
@@ -31,18 +53,17 @@ def grafico_evolucion(evolucion: pd.DataFrame) -> go.Figure:
             x=evolucion["fecha"],
             y=evolucion["aportado"],
             mode="lines",
-            line=dict(color="darkorange", dash="dash"),
+            line=dict(color=gris, dash="dash"),
             name="Capital aportado",
         )
     )
     fig.update_layout(
         title="Valor de la cartera frente al capital aportado",
         yaxis_title="Euros",
-        plot_bgcolor="white",
         legend=dict(orientation="h", y=-0.15),
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_plusvalias(posiciones: pd.DataFrame) -> go.Figure:
@@ -50,9 +71,9 @@ def grafico_plusvalias(posiciones: pd.DataFrame) -> go.Figure:
     colores = []
     for valor in df["plusvalia_pct"]:
         if valor >= 0:
-            colores.append("mediumseagreen")
+            colores.append(verde)
         else:
-            colores.append("firebrick")
+            colores.append(rojo)
 
     fig = go.Figure()
     fig.add_trace(
@@ -72,10 +93,9 @@ def grafico_plusvalias(posiciones: pd.DataFrame) -> go.Figure:
     fig.update_layout(
         title="Rentabilidad de cada posición",
         xaxis_title="Plusvalía (%)",
-        plot_bgcolor="white",
         margin=dict(l=40, r=40, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_pesos(posiciones: pd.DataFrame) -> go.Figure:
@@ -95,7 +115,7 @@ def grafico_pesos(posiciones: pd.DataFrame) -> go.Figure:
     fig.update_layout(
         title="Peso de cada posición", margin=dict(l=20, r=20, t=60, b=20)
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_composicion(posiciones: pd.DataFrame, columnas: list) -> go.Figure:
@@ -133,7 +153,7 @@ def grafico_composicion(posiciones: pd.DataFrame, columnas: list) -> go.Figure:
         )
     fig.update_traces(textfont_size=12)
     fig.update_layout(height=300 * len(columnas), margin=dict(l=20, r=20, t=40, b=20))
-    return fig
+    return estilo(fig)
 
 
 def grafico_comparacion(
@@ -149,7 +169,7 @@ def grafico_comparacion(
             x=rentabilidades["fecha"],
             y=rentabilidades["rentabilidad"],
             mode="lines",
-            line=dict(color="steelblue", width=2),
+            line=dict(color=negro, width=2),
             name="Mi cartera",
         )
     )
@@ -158,27 +178,26 @@ def grafico_comparacion(
             x=serie["fecha"],
             y=(serie["precio"] / base - 1) * 100,
             mode="lines",
-            line=dict(color="darkorange"),
+            line=dict(color=gris),
             name=nombre,
         )
     )
     fig.update_layout(
         title="Rentabilidad acumulada frente a " + nombre,
         yaxis_title="Rentabilidad (%)",
-        plot_bgcolor="white",
         legend=dict(orientation="h", y=-0.15),
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_mensual(mensual: pd.DataFrame) -> go.Figure:
     colores = []
     for valor in mensual["rentabilidad"]:
         if valor >= 0:
-            colores.append("mediumseagreen")
+            colores.append(verde)
         else:
-            colores.append("firebrick")
+            colores.append(rojo)
 
     fig = go.Figure()
     fig.add_trace(
@@ -187,11 +206,10 @@ def grafico_mensual(mensual: pd.DataFrame) -> go.Figure:
     fig.update_layout(
         title="Rentabilidad mensual",
         yaxis_title="Rentabilidad (%)",
-        plot_bgcolor="white",
         bargap=0.1,
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_drawdown(rentabilidades: pd.DataFrame) -> go.Figure:
@@ -201,18 +219,18 @@ def grafico_drawdown(rentabilidades: pd.DataFrame) -> go.Figure:
             x=rentabilidades["fecha"],
             y=rentabilidades["drawdown"],
             mode="lines",
-            line=dict(color="firebrick"),
+            line=dict(color=rojo),
             fill="tozeroy",
+            fillcolor="rgba(180, 35, 24, 0.12)",
             name="Drawdown",
         )
     )
     fig.update_layout(
         title="Caída desde máximos (drawdown)",
         yaxis_title="Caída (%)",
-        plot_bgcolor="white",
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_historico(
@@ -227,7 +245,7 @@ def grafico_historico(
             x=serie["fecha"],
             y=serie["precio"],
             mode="lines",
-            line=dict(color="steelblue", width=2),
+            line=dict(color=negro, width=2),
             name="Precio",
         )
     )
@@ -236,7 +254,7 @@ def grafico_historico(
             x=[serie["fecha"].iloc[0], serie["fecha"].iloc[-1]],
             y=[precio_medio, precio_medio],
             mode="lines",
-            line=dict(color="darkorange", dash="dash"),
+            line=dict(color=gris, dash="dash"),
             name="Precio medio",
         )
     )
@@ -245,7 +263,7 @@ def grafico_historico(
             x=compras["fecha"],
             y=compras["precio"],
             mode="markers",
-            marker=dict(color="mediumseagreen", size=9, symbol="triangle-up"),
+            marker=dict(color=negro, size=10, symbol="triangle-up"),
             name="Compras",
         )
     )
@@ -254,18 +272,17 @@ def grafico_historico(
             x=ventas["fecha"],
             y=ventas["precio"],
             mode="markers",
-            marker=dict(color="firebrick", size=9, symbol="triangle-down"),
+            marker=dict(color=rojo, size=9, symbol="triangle-down"),
             name="Ventas",
         )
     )
     fig.update_layout(
         title="Histórico de precios de " + nombre,
         yaxis_title="Precio (€)",
-        plot_bgcolor="white",
         legend=dict(orientation="h", y=-0.15),
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_volatilidad(prediccion: pd.DataFrame, nombre: str) -> go.Figure:
@@ -275,7 +292,7 @@ def grafico_volatilidad(prediccion: pd.DataFrame, nombre: str) -> go.Figure:
             x=prediccion["fecha"],
             y=prediccion["vol_futura"],
             mode="lines",
-            line=dict(color="steelblue", width=2),
+            line=dict(color=negro, width=2),
             name="Volatilidad real del mes siguiente",
         )
     )
@@ -284,18 +301,17 @@ def grafico_volatilidad(prediccion: pd.DataFrame, nombre: str) -> go.Figure:
             x=prediccion["fecha"],
             y=prediccion["prediccion"],
             mode="lines",
-            line=dict(color="darkorange", dash="dash"),
+            line=dict(color=gris, dash="dash"),
             name="Predicción del modelo",
         )
     )
     fig.update_layout(
         title="Volatilidad prevista de " + nombre + " (periodo de test)",
         yaxis_title="Volatilidad anual (%)",
-        plot_bgcolor="white",
         legend=dict(orientation="h", y=-0.15),
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_grupos(grupos: pd.DataFrame) -> go.Figure:
@@ -310,7 +326,7 @@ def grafico_grupos(grupos: pd.DataFrame) -> go.Figure:
                 mode="markers+text",
                 text=df["nombre"],
                 textposition="top center",
-                marker=dict(color=colores_pie[i], size=14),
+                marker=dict(color=[negro, gris, rojo, verde][i], size=14),
                 name=nombres_grupos[i],
             )
         )
@@ -318,11 +334,10 @@ def grafico_grupos(grupos: pd.DataFrame) -> go.Figure:
         title="Rentabilidad y riesgo de cada grupo",
         xaxis_title="Volatilidad anual (%)",
         yaxis_title="Rentabilidad anual media (%)",
-        plot_bgcolor="white",
         legend=dict(orientation="h", y=-0.2),
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_correlaciones(
@@ -338,10 +353,9 @@ def grafico_correlaciones(
             z=matriz.values,
             x=nombres,
             y=nombres,
-            zmin=-1,
+            zmin=0,
             zmax=1,
-            colorscale="RdBu",
-            reversescale=True,
+            colorscale=[[0, "#f3f2ee"], [1, negro]],
             text=matriz.round(2).values,
             texttemplate="%{text}",
         )
@@ -351,7 +365,7 @@ def grafico_correlaciones(
         height=500,
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_silhouette(silhouette: pd.DataFrame) -> go.Figure:
@@ -361,7 +375,7 @@ def grafico_silhouette(silhouette: pd.DataFrame) -> go.Figure:
             x=silhouette["k"],
             y=silhouette["silhouette"],
             mode="lines+markers",
-            line=dict(color="steelblue"),
+            line=dict(color=negro),
             marker=dict(symbol="x", size=10),
         )
     )
@@ -370,14 +384,13 @@ def grafico_silhouette(silhouette: pd.DataFrame) -> go.Figure:
         xaxis_title="k",
         xaxis=dict(dtick=1),
         yaxis_title="Silhouette",
-        plot_bgcolor="white",
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_operaciones(operaciones: pd.DataFrame) -> go.Figure:
-    colores = {"compra": "mediumseagreen", "venta": "firebrick", "dividendo": "gold"}
+    colores = {"compra": negro, "venta": rojo, "dividendo": gris}
     maximo = operaciones["importe"].max()
     fig = go.Figure()
     for tipo in colores.keys():
@@ -393,7 +406,7 @@ def grafico_operaciones(operaciones: pd.DataFrame) -> go.Figure:
                 marker=dict(
                     color=colores[tipo],
                     size=tamanos,
-                    line=dict(color="white", width=1),
+                    line=dict(color=fondo, width=1),
                 ),
                 text=df["importe"].round(2).astype(str) + " €",
                 name=tipo.capitalize(),
@@ -401,20 +414,19 @@ def grafico_operaciones(operaciones: pd.DataFrame) -> go.Figure:
         )
     fig.update_layout(
         title="Operaciones por fecha, activo y tipo",
-        plot_bgcolor="white",
         height=450,
         legend=dict(orientation="h", y=-0.15),
         margin=dict(l=40, r=20, t=60, b=40),
     )
-    return fig
+    return estilo(fig)
 
 
 def grafico_deuda(perfiles: pd.DataFrame) -> go.Figure:
     colores = {
-        "Caja neta": "mediumseagreen",
-        "Poca deuda": "steelblue",
-        "Deuda moderada": "darkorange",
-        "Mucha deuda": "firebrick",
+        "Caja neta": verde,
+        "Poca deuda": "#4a4a46",
+        "Deuda moderada": gris,
+        "Mucha deuda": rojo,
     }
     df = perfiles.sort_values("deuda_neta_ebitda")
     fig = go.Figure()
@@ -431,9 +443,8 @@ def grafico_deuda(perfiles: pd.DataFrame) -> go.Figure:
         )
     fig.update_layout(
         title="Deuda neta / EBITDA",
-        plot_bgcolor="white",
         height=350,
         legend=dict(orientation="h", y=-0.2),
         margin=dict(l=20, r=20, t=40, b=20),
     )
-    return fig
+    return estilo(fig)
