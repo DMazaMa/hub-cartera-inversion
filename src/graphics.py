@@ -62,7 +62,7 @@ def grafico_plusvalias(posiciones: pd.DataFrame) -> go.Figure:
             orientation="h",
             marker_color=colores,
             text=df["plusvalia_pct"].round(1).astype(str) + " %",
-            textposition="outside",
+            textposition="auto",
         )
     )
     fig.update_layout(
@@ -100,10 +100,13 @@ def grafico_composicion(posiciones: pd.DataFrame, columnas: list) -> go.Figure:
     for col in columnas:
         nombres_columnas.append(titulos[col])
 
+    especificaciones = []
+    for col in columnas:
+        especificaciones.append([{"type": "domain"}])
     fig = make_subplots(
-        rows=1,
-        cols=len(columnas),
-        specs=[[{"type": "domain"}] * len(columnas)],
+        rows=len(columnas),
+        cols=1,
+        specs=especificaciones,
         subplot_titles=nombres_columnas,
     )
     for col in columnas:
@@ -121,11 +124,11 @@ def grafico_composicion(posiciones: pd.DataFrame, columnas: list) -> go.Figure:
                 name=titulos[col],
                 marker=dict(colors=colores_pie),
             ),
-            row=1,
-            col=columnas.index(col) + 1,
+            row=columnas.index(col) + 1,
+            col=1,
         )
     fig.update_traces(textfont_size=12)
-    fig.update_layout(margin=dict(l=20, r=20, t=60, b=20))
+    fig.update_layout(height=300 * len(columnas), margin=dict(l=20, r=20, t=40, b=20))
     return fig
 
 

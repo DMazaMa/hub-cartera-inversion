@@ -34,7 +34,6 @@ tipos_noticia = {
 secciones = [
     "Inicio",
     "Cartera",
-    "Composición",
     "Rentabilidad",
     "Operaciones",
     "Ficha de activo",
@@ -42,7 +41,6 @@ secciones = [
 ids_secciones = [
     "inicio",
     "cartera",
-    "composicion",
     "rentabilidad",
     "operaciones",
     "ficha",
@@ -281,7 +279,12 @@ def seccion_inicio(
     )
 
 
-def seccion_cartera(posiciones: pd.DataFrame, noticias: pd.DataFrame) -> html.Div:
+def seccion_cartera(
+    posiciones: pd.DataFrame,
+    noticias: pd.DataFrame,
+    codo: pd.DataFrame,
+    grupos: pd.DataFrame,
+) -> html.Div:
     filas_cartera = []
     for i in range(len(posiciones)):
         plusvalia = posiciones.loc[i, "plusvalia"]
@@ -323,7 +326,13 @@ def seccion_cartera(posiciones: pd.DataFrame, noticias: pd.DataFrame) -> html.Di
             )
             noticias_cartera = noticias_cartera + lista_noticias(df, 3)
 
-    return html.Div(
+    options_checklist = [
+        {"value": "clase", "label": "Clase de activo"},
+        {"value": "sector", "label": "Sector"},
+        {"value": "region", "label": "Región"},
+    ]
+
+    principal = html.Div(
         children=[
             html.H2(
                 children=["Posiciones de la cartera"],
@@ -334,74 +343,6 @@ def seccion_cartera(posiciones: pd.DataFrame, noticias: pd.DataFrame) -> html.Di
                 figure=grafico_plusvalias(posiciones),
                 id="figura_plusvalias",
                 style={"margin": "10px"},
-            ),
-            html.H3(
-                children=["Noticias de mis empresas"],
-                style={"margin": "20px 10px 10px 10px"},
-            ),
-            html.Div(children=noticias_cartera, id="noticias_cartera"),
-        ],
-        id="seccion_cartera",
-    )
-
-
-def seccion_composicion(
-    posiciones: pd.DataFrame, codo: pd.DataFrame, grupos: pd.DataFrame
-) -> html.Div:
-    options_checklist = [
-        {"value": "clase", "label": "Clase de activo"},
-        {"value": "sector", "label": "Sector"},
-        {"value": "region", "label": "Región"},
-    ]
-    return html.Div(
-        children=[
-            html.H2(
-                children=["Composición de la cartera"],
-                style={"margin": "10px"},
-            ),
-            dcc.Graph(
-                figure=grafico_pesos(posiciones),
-                id="figura_pesos",
-                style={"margin": "10px"},
-            ),
-            html.H3(
-                children=["¿Cómo está repartida mi cartera?"],
-                style={"margin": "20px 10px 10px 10px"},
-            ),
-            html.Div(
-                children=[
-                    dcc.Checklist(
-                        options=options_checklist,
-                        value=["clase", "sector", "region"],
-                        labelStyle={
-                            "display": "inline-block",
-                            "font-size": "16px",
-                            "margin-right": "15px",
-                        },
-                        id="checklist_composicion",
-                        style={"display": "inline-block"},
-                    ),
-                    html.Button(
-                        children=["Mostrar"],
-                        id="boton_composicion_mostrar",
-                        n_clicks=0,
-                        style={
-                            "backgroundColor": "steelblue",
-                            "color": "white",
-                            "height": "35px",
-                            "width": "100px",
-                            "margin": "5px 0px",
-                            "border": "none",
-                            "border-radius": "5px",
-                            "cursor": "pointer",
-                        },
-                    ),
-                ],
-                style={"margin": "10px"},
-            ),
-            dcc.Graph(
-                id="pie_charts",
-                style={"display": "none"},
             ),
             html.H3(
                 children=["¿Está diversificada de verdad?"],
@@ -428,8 +369,78 @@ def seccion_composicion(
                 id="figura_codo",
                 style={"margin": "10px"},
             ),
+            html.H3(
+                children=["Noticias de mis empresas"],
+                style={"margin": "20px 10px 10px 10px"},
+            ),
+            html.Div(children=noticias_cartera, id="noticias_cartera"),
         ],
-        id="seccion_composicion",
+        style={"flex": "3 1 500px", "min-width": "0px"},
+    )
+
+    lateral = html.Div(
+        children=[
+            html.H3(
+                children=["Composición"],
+                style={"margin": "10px"},
+            ),
+            dcc.Graph(
+                figure=grafico_pesos(posiciones),
+                id="figura_pesos",
+            ),
+            html.P(
+                children=["¿Cómo está repartida mi cartera?"],
+                style={"margin": "10px", "font-weight": "bold"},
+            ),
+            html.Div(
+                children=[
+                    dcc.Checklist(
+                        options=options_checklist,
+                        value=["clase", "sector", "region"],
+                        labelStyle={
+                            "display": "inline-block",
+                            "font-size": "15px",
+                            "margin-right": "12px",
+                        },
+                        id="checklist_composicion",
+                    ),
+                    html.Button(
+                        children=["Mostrar"],
+                        id="boton_composicion_mostrar",
+                        n_clicks=0,
+                        style={
+                            "backgroundColor": "steelblue",
+                            "color": "white",
+                            "height": "35px",
+                            "width": "100px",
+                            "margin": "10px 0px",
+                            "border": "none",
+                            "border-radius": "5px",
+                            "cursor": "pointer",
+                        },
+                    ),
+                ],
+                style={"margin": "10px"},
+            ),
+            dcc.Graph(
+                id="pie_charts",
+                style={"display": "none"},
+            ),
+        ],
+        style={
+            "flex": "1 1 300px",
+            "min-width": "0px",
+            "backgroundColor": "white",
+            "border-radius": "8px",
+            "box-shadow": "0px 1px 4px lightgray",
+            "margin": "10px",
+            "align-self": "flex-start",
+        },
+    )
+
+    return html.Div(
+        children=[principal, lateral],
+        id="seccion_cartera",
     )
 
 
@@ -692,8 +703,7 @@ def crear_layout() -> html.Div:
                 },
             ),
             seccion_inicio(posiciones, evolucion, noticias),
-            seccion_cartera(posiciones, noticias),
-            seccion_composicion(posiciones, codo, grupos),
+            seccion_cartera(posiciones, noticias, codo, grupos),
             seccion_rentabilidad(evolucion),
             seccion_operaciones(operaciones, nombres_activos()),
             seccion_ficha(posiciones),
@@ -714,26 +724,21 @@ app.layout = crear_layout
 @app.callback(
     Output("seccion_inicio", "style"),
     Output("seccion_cartera", "style"),
-    Output("seccion_composicion", "style"),
     Output("seccion_rentabilidad", "style"),
     Output("seccion_operaciones", "style"),
     Output("seccion_ficha", "style"),
     Output("boton_inicio", "style"),
     Output("boton_cartera", "style"),
-    Output("boton_composicion", "style"),
     Output("boton_rentabilidad", "style"),
     Output("boton_operaciones", "style"),
     Output("boton_ficha", "style"),
     Input("boton_inicio", "n_clicks"),
     Input("boton_cartera", "n_clicks"),
-    Input("boton_composicion", "n_clicks"),
     Input("boton_rentabilidad", "n_clicks"),
     Input("boton_operaciones", "n_clicks"),
     Input("boton_ficha", "n_clicks"),
 )
-def mostrar_seccion(
-    n_inicio, n_cartera, n_composicion, n_rentabilidad, n_operaciones, n_ficha
-):
+def mostrar_seccion(n_inicio, n_cartera, n_rentabilidad, n_operaciones, n_ficha):
     pulsado = ctx.triggered_id
     if pulsado is None:
         pulsado = "boton_inicio"
@@ -742,7 +747,13 @@ def mostrar_seccion(
     estilos_botones = []
     for seccion in ids_secciones:
         estilo = estilo_boton.copy()
-        if "boton_" + seccion == pulsado:
+        if "boton_" + seccion == pulsado and seccion == "cartera":
+            estilos_secciones.append(
+                {"display": "flex", "flex-wrap": "wrap", "padding": "0px 10px"}
+            )
+            estilo["backgroundColor"] = "steelblue"
+            estilo["color"] = "white"
+        elif "boton_" + seccion == pulsado:
             estilos_secciones.append({"display": "block", "padding": "0px 10px"})
             estilo["backgroundColor"] = "steelblue"
             estilo["color"] = "white"
@@ -807,7 +818,7 @@ def checklist_callback(n_clicks, checklist_value):
         return (go.Figure(data=[], layout={}), {"display": "none"})
     else:
         fig = grafico_composicion(leer_csv("posiciones.csv"), checklist_value)
-        return (fig, {"display": "block", "margin": "10px"})
+        return (fig, {"display": "block"})
 
 
 @app.callback(
