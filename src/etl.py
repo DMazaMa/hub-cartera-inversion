@@ -296,7 +296,7 @@ def rentabilidad_mensual(rentabilidades: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(filas)
 
 
-def actualizar_datos(fichero: str = "operaciones_ejemplo.csv") -> None:
+def actualizar_datos(fichero: str = "operaciones_ejemplo.xlsx") -> None:
     operaciones = leer_tabla(DATA_DIR / fichero)
     validos, errores = validar_operaciones(operaciones)
     activos = normalize_columns(leer_tabla(DATA_DIR / "activos.csv"))
