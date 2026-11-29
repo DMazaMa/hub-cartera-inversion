@@ -2,7 +2,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, ctx, dcc, html
 
-from src.etl import DATA_DIR, indices, leer_tabla, normalize_columns
+from src.etl import DATA_DIR, indices, leer_activos
 from src.etl import descargar_datos_fiscal, rentabilidad_mensual
 from src.graphics import grafico_comparacion, grafico_composicion
 from src.graphics import grafico_drawdown, grafico_evolucion, grafico_mensual
@@ -22,7 +22,7 @@ grupos = grupos.merge(posiciones[["ticker", "nombre"]], on="ticker")
 mensual = rentabilidad_mensual(evolucion)
 operaciones = pd.read_csv(DATA_DIR / "operaciones_limpias.csv")
 operaciones["fecha"] = pd.to_datetime(operaciones["fecha"])
-activos = normalize_columns(leer_tabla(DATA_DIR / "activos.csv"))
+activos = leer_activos()
 
 try:
     noticias, perfiles = descargar_datos_fiscal(activos)
@@ -213,12 +213,26 @@ def tabla(cabeceras: list, filas: list) -> html.Div:
     )
 
 
+def nombre_posicion(posicion: pd.Series) -> html.Span:
+    if posicion["manual"]:
+        return html.Span(
+            children=[
+                html.B(posicion["nombre"]),
+                html.Span(
+                    children=[" (precio manual)"],
+                    style={"color": "gray", "font-size": "12px"},
+                ),
+            ]
+        )
+    return html.B(posicion["nombre"])
+
+
 filas_cartera = []
 for i in range(len(posiciones)):
     plusvalia = posiciones.loc[i, "plusvalia"]
     filas_cartera.append(
         [
-            html.B(posiciones.loc[i, "nombre"]),
+            nombre_posicion(posiciones.loc[i]),
             formato(posiciones.loc[i, "titulos"], ""),
             formato(posiciones.loc[i, "precio_medio"]),
             formato(posiciones.loc[i, "precio_actual"]),
@@ -269,6 +283,8 @@ for nombre in indices.keys():
 
 cinta = []
 for i in range(len(posiciones)):
+    if posiciones.loc[i, "manual"]:
+        continue
     variacion = posiciones.loc[i, "variacion_dia"]
     if variacion >= 0:
         flecha = "▲"
@@ -477,7 +493,8 @@ app.layout = html.Div(
                         " volatilidad de los últimos 5 años. He elegido 3 grupos con"
                         " el método del codo (silhouette = "
                         + formato(codo.loc[2, "silhouette"], "")
-                        + ")."
+                        + "). Los fondos con precio manual no entran porque no"
+                        " tienen precio diario."
                     ],
                     style={"margin": "10px", "color": "gray"},
                 ),
@@ -528,17 +545,24 @@ app.layout = html.Div(
                         ),
                         dcc.Dropdown(
                             options=options_dropdown_indice,
-                            value="MSCI World",
+                            value=list(indices.keys())[0],
                             clearable=False,
                             id="dropdown_indice",
                             style={
                                 "display": "inline-block",
-                                "width": "200px",
+                                "width": "220px",
                                 "vertical-align": "middle",
                             },
                         ),
                     ],
                     style={"margin": "10px"},
+                ),
+                html.P(
+                    children=[
+                        "Los índices se siguen con ETFs americanos de Fiscal AI pasados"
+                        " a euros. No incluyen los dividendos que reparten."
+                    ],
+                    style={"margin": "10px", "color": "gray"},
                 ),
                 dcc.Graph(id="figura_comparacion", style={"margin": "10px"}),
                 dcc.Graph(
@@ -772,10 +796,16 @@ def actualizar_ficha(isin):
         serie = precios[precios["ticker"] == posicion["ticker"]]
         ops = operaciones[operaciones["isin"] == isin]
 
-        rentabilidad_anual = (
-            serie["precio"].iloc[-1] / serie["precio"].iloc[-252] - 1
-        ) * 100
-        volatilidad_activo = serie["precio"].pct_change().std() * (252**0.5) * 100
+        hace_un_anio = serie["fecha"].iloc[-1] - pd.Timedelta(days=365)
+        precio_un_anio = serie[serie["fecha"] >= hace_un_anio]["precio"].iloc[0]
+        rentabilidad_anual = (serie["precio"].iloc[-1] / precio_un_anio - 1) * 100
+        if posicion["manual"]:
+            tarjeta_volatilidad = tarjeta("Volatilidad anual", "Sin datos")
+        else:
+            volatilidad_activo = serie["precio"].pct_change().std() * (252**0.5) * 100
+            tarjeta_volatilidad = tarjeta(
+                "Volatilidad anual", formato(volatilidad_activo, " %")
+            )
 
         datos = [
             tarjeta("Precio actual", formato(posicion["precio_actual"])),
@@ -797,7 +827,7 @@ def actualizar_ficha(isin):
                 formato(rentabilidad_anual, " %"),
                 color_signo(rentabilidad_anual),
             ),
-            tarjeta("Volatilidad anual", formato(volatilidad_activo, " %")),
+            tarjeta_volatilidad,
             tarjeta("Dividendos cobrados", formato(posicion["dividendos"])),
         ]
         nombre = (
@@ -826,8 +856,17 @@ def actualizar_ficha(isin):
     Input("dropdown_ficha", "value"),
 )
 def actualizar_modelo(isin):
-    if isin:
-        posicion = posiciones[posiciones["isin"] == isin].iloc[0]
+    posicion = posiciones[posiciones["isin"] == isin].iloc[0]
+    if posicion["manual"]:
+        aviso = html.P(
+            children=[
+                "Este fondo no tiene precio diario, así que no tiene modelo de"
+                " volatilidad."
+            ],
+            style={"margin": "10px", "color": "gray"},
+        )
+        return (go.Figure(data=[], layout={}), {"display": "none"}, [aviso])
+    else:
         ticker = posicion["ticker"]
         serie = precios[precios["ticker"] == ticker]
         resultado = metricas[metricas["ticker"] == ticker].iloc[0]
@@ -850,8 +889,6 @@ def actualizar_modelo(isin):
         ]
         fig = grafico_volatilidad(test, posicion["nombre"])
         return (fig, {"display": "block", "margin": "10px"}, datos)
-    else:
-        return (go.Figure(data=[], layout={}), {"display": "none"}, [])
 
 
 @app.callback(
@@ -879,9 +916,24 @@ def actualizar_noticias(isin):
         ]
         lista = lista_noticias(noticias[noticias["isin"] == isin], 5)
         return (datos, lista)
+    elif posiciones[posiciones["isin"] == isin].iloc[0]["manual"]:
+        aviso = html.P(
+            children=[
+                "No podemos sacar información de este fondo con Fiscal AI. Su precio"
+                " sale de tus operaciones y de los precios metidos a mano."
+            ],
+            style={
+                "margin": "0px",
+                "padding": "12px",
+                "backgroundColor": "lightyellow",
+                "border": "1px solid gold",
+                "border-radius": "8px",
+            },
+        )
+        return ([aviso], [])
     else:
         aviso = html.P(
-            children=["Fiscal AI solo tiene datos y noticias de empresas cotizadas."],
+            children=["Fiscal AI solo tiene perfil y noticias de empresas."],
             style={"margin": "10px", "color": "gray"},
         )
         return ([], [aviso])

@@ -9,7 +9,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.metrics import silhouette_score
 from sklearn.model_selection import train_test_split
 
-from src.etl import DATA_DIR
+from src.etl import DATA_DIR, clases_fiscal, leer_activos
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 
@@ -59,10 +59,16 @@ def entrenar_modelo(serie: pd.DataFrame, ticker: str) -> dict:
     return metricas
 
 
+def tickers_diarios() -> list:
+    activos = leer_activos()
+    activos = activos[activos["clase"].isin(clases_fiscal)]
+    return activos["ticker"].tolist()
+
+
 def entrenar_modelos(fichero: str = "precios.csv") -> pd.DataFrame:
     precios = pd.read_csv(DATA_DIR / fichero)
     filas = []
-    for ticker in precios["ticker"].unique():
+    for ticker in tickers_diarios():
         filas.append(entrenar_modelo(precios[precios["ticker"] == ticker], ticker))
     metricas = pd.DataFrame(filas)
     metricas.to_csv(DATA_DIR / "metricas_modelos.csv", index=False)
@@ -93,6 +99,7 @@ def variables_activos(precios: pd.DataFrame) -> pd.DataFrame:
 
 def agrupar_activos(fichero: str = "precios.csv", n_clusters: int = 3) -> pd.DataFrame:
     precios = pd.read_csv(DATA_DIR / fichero)
+    precios = precios[precios["ticker"].isin(tickers_diarios())]
     df = variables_activos(precios)
     X = df[["rentabilidad", "volatilidad"]].to_numpy()
 
