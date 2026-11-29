@@ -385,6 +385,12 @@ def rentabilidad_mensual(rentabilidades: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(filas)
 
 
+def fichero_operaciones() -> str:
+    if (DATA_DIR / "privado" / "operaciones_subidas.xlsx").exists():
+        return "privado/operaciones_subidas.xlsx"
+    return "operaciones_ejemplo.xlsx"
+
+
 def descargar_datos(activos: pd.DataFrame) -> None:
     cambio = descargar_cambio()
     descargar_precios_cartera(activos, cambio)

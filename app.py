@@ -1,9 +1,13 @@
+import base64
+from pathlib import Path
+
 import pandas as pd
 import plotly.graph_objects as go
-from dash import Dash, Input, Output, State, ctx, dcc, html
+from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
 
 from src.etl import DATA_DIR, actualizar_datos, indices, leer_activos
-from src.etl import rentabilidad_mensual
+from src.etl import calcular_datos, fichero_operaciones, leer_tabla
+from src.etl import rentabilidad_mensual, validar_operaciones
 from src.graphics import grafico_comparacion, grafico_composicion
 from src.graphics import grafico_drawdown, grafico_evolucion, grafico_mensual
 from src.graphics import grafico_historico, grafico_pesos, grafico_plusvalias
@@ -11,7 +15,7 @@ from src.graphics import grafico_codo, grafico_grupos, grafico_volatilidad
 from src.graphics import grafico_operaciones
 from src.model import agrupar_activos, entrenar_modelos, predecir_volatilidad
 
-actualizar_datos()
+actualizar_datos(fichero_operaciones())
 entrenar_modelos()
 agrupar_activos()
 
@@ -247,6 +251,45 @@ def seccion_inicio(
     dividendos_total = posiciones["dividendos"].sum()
     return html.Div(
         children=[
+            html.Div(
+                children=[
+                    dcc.Upload(
+                        children=[
+                            html.B("Actualizar mi cartera: "),
+                            "arrastra aquí el Excel de operaciones o haz clic para"
+                            " elegirlo (columnas Fecha, Tipo, ISIN, Activo, Titulos,"
+                            " Precio y Comision).",
+                        ],
+                        id="subir_extracto",
+                        style={
+                            "padding": "15px",
+                            "border": "2px dashed steelblue",
+                            "border-radius": "8px",
+                            "backgroundColor": "white",
+                            "cursor": "pointer",
+                        },
+                    ),
+                    html.Button(
+                        children=["Volver a la cartera de ejemplo"],
+                        id="boton_ejemplo",
+                        n_clicks=0,
+                        style={
+                            "backgroundColor": "white",
+                            "color": "steelblue",
+                            "border": "1px solid steelblue",
+                            "border-radius": "5px",
+                            "height": "35px",
+                            "margin-top": "10px",
+                            "cursor": "pointer",
+                        },
+                    ),
+                    html.P(
+                        id="mensaje_subida",
+                        style={"color": "firebrick", "margin": "5px 0px"},
+                    ),
+                ],
+                style={"margin": "10px"},
+            ),
             html.Div(
                 children=[
                     tarjeta("Valor de la cartera", formato(valor_total)),
@@ -613,6 +656,37 @@ def seccion_ficha(posiciones: pd.DataFrame) -> html.Div:
             ),
             html.P(id="nombre_ficha", style={"margin": "10px", "color": "gray"}),
             html.Div(id="perfil_ficha", style={"margin": "10px"}),
+            html.Div(
+                children=[
+                    html.P(
+                        children=["Precio de hoy del fondo:"],
+                        style={"display": "inline-block", "margin-right": "10px"},
+                    ),
+                    dcc.Input(
+                        id="input_precio",
+                        type="number",
+                        placeholder="Precio en €",
+                        style={"height": "30px", "width": "120px"},
+                    ),
+                    html.Button(
+                        children=["Guardar precio"],
+                        id="boton_precio",
+                        n_clicks=0,
+                        style={
+                            "backgroundColor": "steelblue",
+                            "color": "white",
+                            "height": "35px",
+                            "margin-left": "10px",
+                            "border": "none",
+                            "border-radius": "5px",
+                            "cursor": "pointer",
+                        },
+                    ),
+                    html.P(id="mensaje_precio", style={"color": "firebrick"}),
+                ],
+                id="caja_precio",
+                style={"display": "none"},
+            ),
             html.Div(id="datos_ficha"),
             dcc.Graph(id="figura_historico", style={"margin": "10px"}),
             html.H3(
@@ -662,6 +736,7 @@ def crear_layout() -> html.Div:
 
     return html.Div(
         children=[
+            dcc.Location(id="url", refresh=True),
             html.Div(
                 children=[
                     html.H1(
@@ -953,6 +1028,7 @@ def actualizar_modelo(isin):
 @app.callback(
     Output("perfil_ficha", "children"),
     Output("noticias_ficha", "children"),
+    Output("caja_precio", "style"),
     Input("dropdown_ficha", "value"),
 )
 def actualizar_noticias(isin):
@@ -984,7 +1060,7 @@ def actualizar_noticias(isin):
                     style={"margin": "10px", "color": "gray"},
                 )
             ]
-        return (datos, lista)
+        return (datos, lista, {"display": "none"})
     elif posiciones[posiciones["isin"] == isin].iloc[0]["manual"]:
         aviso = html.P(
             children=[
@@ -999,13 +1075,68 @@ def actualizar_noticias(isin):
                 "border-radius": "8px",
             },
         )
-        return ([aviso], [])
+        return ([aviso], [], {"display": "block", "margin": "10px"})
     else:
         aviso = html.P(
             children=["Fiscal AI solo tiene perfil y noticias de empresas."],
             style={"margin": "10px", "color": "gray"},
         )
-        return ([], [aviso])
+        return ([], [aviso], {"display": "none"})
+
+
+@app.callback(
+    Output("url", "href"),
+    Output("mensaje_subida", "children"),
+    Output("mensaje_precio", "children"),
+    Input("subir_extracto", "contents"),
+    Input("boton_ejemplo", "n_clicks"),
+    Input("boton_precio", "n_clicks"),
+    State("subir_extracto", "filename"),
+    State("dropdown_ficha", "value"),
+    State("input_precio", "value"),
+    prevent_initial_call=True,
+)
+def actualizar_cartera(contenido, n_ejemplo, n_precio, nombre_fichero, isin, precio):
+    privado = DATA_DIR / "privado"
+    subido = privado / "operaciones_subidas.xlsx"
+    recarga = "/?actualizado=" + str(pd.Timestamp.now().value)
+
+    if ctx.triggered_id == "subir_extracto":
+        privado.mkdir(exist_ok=True)
+        temporal = privado / ("subida" + Path(nombre_fichero).suffix)
+        temporal.write_bytes(base64.b64decode(contenido.split(",")[1]))
+        try:
+            operaciones = leer_tabla(temporal)
+            validos, errores = validar_operaciones(operaciones)
+        except Exception:
+            return (
+                no_update,
+                "No se ha podido leer el fichero. Tiene que ser un Excel o CSV con"
+                " las columnas Fecha, Tipo, ISIN, Activo, Titulos, Precio y Comision.",
+                "",
+            )
+        if len(validos) == 0:
+            return (no_update, "El fichero no tiene ninguna operación válida.", "")
+        operaciones.to_excel(subido, index=False)
+        calcular_datos(fichero_operaciones())
+        return (recarga, "", "")
+    elif ctx.triggered_id == "boton_ejemplo":
+        if subido.exists():
+            subido.unlink()
+        calcular_datos(fichero_operaciones())
+        return (recarga, "", "")
+    else:
+        if (precio is None) or (precio <= 0):
+            return (no_update, "", "Escribe un precio mayor que cero.")
+        manuales = leer_csv("precios_manuales.csv")
+        manuales.loc[len(manuales)] = [
+            pd.Timestamp.today().strftime("%Y-%m-%d"),
+            isin,
+            precio,
+        ]
+        manuales.to_csv(DATA_DIR / "precios_manuales.csv", index=False)
+        calcular_datos(fichero_operaciones())
+        return (recarga, "", "")
 
 
 if __name__ == "__main__":
