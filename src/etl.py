@@ -1,12 +1,16 @@
+import os
 from pathlib import Path
 
 import pandas as pd
 import requests
+from dotenv import load_dotenv
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+load_dotenv(DATA_DIR.parent / ".env")
 
 url_yahoo = "https://query1.finance.yahoo.com/"
 headers = {"User-Agent": "Mozilla/5.0"}
+url_fiscal = "https://api.fiscal.ai/"
 
 indices = {"MSCI World": "IWDA.AS", "S&P 500": "VUSA.AS", "IBEX 35": "^IBEX"}
 
@@ -97,6 +101,64 @@ def descargar_precios_cartera(
     precios = pd.concat(tablas, ignore_index=True)
     precios.to_csv(DATA_DIR / fichero, index=False)
     return precios
+
+
+def descargar_noticias(ticker: str, exchange: str = "BME") -> pd.DataFrame:
+    response = requests.get(
+        url_fiscal
+        + "v1/company/news?ticker={}&exchange={}&apiKey={}".format(
+            ticker, exchange, os.getenv("FISCAL_API_KEY")
+        )
+    )
+    if response.status_code != 200:
+        raise ValueError(f"No se han podido descargar las noticias de {ticker}")
+
+    noticias = pd.DataFrame(response.json())
+    noticias = noticias[["date", "title", "summary", "eventType", "sourceUrl"]]
+    noticias.columns = ["fecha", "titulo", "resumen", "tipo", "url"]
+    return noticias
+
+
+def descargar_perfil(ticker: str, exchange: str = "BME") -> dict:
+    response = requests.get(
+        url_fiscal
+        + "v3/company/profile?ticker={}&exchange={}&apiKey={}".format(
+            ticker, exchange, os.getenv("FISCAL_API_KEY")
+        )
+    )
+    if response.status_code != 200:
+        raise ValueError(f"No se ha podido descargar el perfil de {ticker}")
+
+    datos = response.json()
+    return {
+        "descripcion": datos["descriptionShort"],
+        "ceo": datos["chiefExecutiveOfficer"],
+        "fundacion": datos["foundingYear"],
+        "industria": datos["industry"],
+        "capitalizacion": datos["marketCapUsd"],
+    }
+
+
+def descargar_datos_fiscal(activos: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    empresas = activos[activos["fiscal"].notna()].reset_index(drop=True)
+    tablas = []
+    perfiles = []
+    for i in range(len(empresas)):
+        noticias = descargar_noticias(empresas.loc[i, "fiscal"])
+        noticias["isin"] = empresas.loc[i, "isin"]
+        noticias["nombre"] = empresas.loc[i, "nombre"]
+        tablas.append(noticias)
+
+        perfil = descargar_perfil(empresas.loc[i, "fiscal"])
+        perfil["isin"] = empresas.loc[i, "isin"]
+        perfiles.append(perfil)
+
+    noticias = pd.concat(tablas, ignore_index=True)
+    noticias = noticias.sort_values("fecha", ascending=False).reset_index(drop=True)
+    perfiles = pd.DataFrame(perfiles)
+    noticias.to_csv(DATA_DIR / "noticias.csv", index=False)
+    perfiles.to_csv(DATA_DIR / "perfiles.csv", index=False)
+    return noticias, perfiles
 
 
 def calcular_posiciones(
@@ -243,6 +305,7 @@ def actualizar_datos(fichero: str = "operaciones_ejemplo.csv") -> None:
     posiciones = calcular_posiciones(validos, activos, precios)
     evolucion = calcular_evolucion(validos, activos, precios)
     rentabilidades = calcular_rentabilidades(evolucion)
+    descargar_datos_fiscal(activos)
 
     validos.to_csv(DATA_DIR / "operaciones_limpias.csv", index=False)
     posiciones.to_csv(DATA_DIR / "posiciones.csv", index=False)
