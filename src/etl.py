@@ -242,6 +242,129 @@ def descargar_ratios(ticker: str, exchange: str = "BME") -> dict:
     }
 
 
+def pedir_estado(ticker: str, exchange: str, estado: str, periodo: str) -> list:
+    response = requests.get(
+        url_fiscal
+        + "v1/company/financials/"
+        + estado
+        + "/standardized?ticker={}&exchange={}&periodType={}&apiKey={}".format(
+            ticker, exchange, periodo, os.getenv("FISCAL_API_KEY")
+        )
+    )
+    if response.status_code != 200:
+        raise ValueError(f"No se ha podido descargar el estado {estado} de {ticker}")
+    return response.json()["data"]
+
+
+def descargar_estado(ticker: str, exchange: str, estado: str) -> dict:
+    valores = pedir_estado(ticker, exchange, estado, "ltm")[0]["metricsValues"]
+    datos = {}
+    for clave in valores.keys():
+        datos[clave] = valores[clave]["value"]
+    datos["moneda"] = list(valores.values())[0]["currency"]
+    return datos
+
+
+def descargar_financieros(ticker: str, exchange: str = "BME") -> dict:
+    response = requests.get(
+        url_fiscal
+        + "v1/company/ratios?ticker={}&exchange={}&periodType=ltm&apiKey={}".format(
+            ticker, exchange, os.getenv("FISCAL_API_KEY")
+        )
+    )
+    if response.status_code != 200:
+        raise ValueError(f"No se han podido descargar los ratios de {ticker}")
+
+    ratios = response.json()["data"][0]["metricValues"]
+    cuenta = descargar_estado(ticker, exchange, "income-statement")
+    caja = descargar_estado(ticker, exchange, "cash-flow-statement")
+
+    ebit = cuenta.get("income_statement_operating_profit")
+    bruto = cuenta.get("income_statement_gross_profit")
+    gastos_operativos = None
+    if (ebit is not None) and (bruto is not None):
+        gastos_operativos = bruto - ebit
+    capex = caja.get("cash_flow_statement_purchases_of_property_plant_and_equipment")
+    if capex is not None:
+        capex = -capex
+
+    return {
+        "moneda": cuenta["moneda"],
+        "per": ratios.get("ratio_price_to_earnings"),
+        "ev_ebitda": ratios.get("ratio_ev_to_ebitda"),
+        "ev_ebit": ratios.get("ratio_ev_to_ebit"),
+        "capitalizacion": ratios.get("calculated_market_cap"),
+        "valor_empresa": ratios.get("calculated_tev"),
+        "deuda_neta": ratios.get("calculated_net_debt"),
+        "ingresos": cuenta.get("income_statement_total_revenues"),
+        "gastos_operativos": gastos_operativos,
+        "ebitda": ratios.get("calculated_ebitda"),
+        "ebit": ebit,
+        "beneficio_neto": cuenta.get(
+            "income_statement_net_income_attributable_to_common_shareholders"
+        ),
+        "capex": capex,
+        "flujo_caja_libre": ratios.get("calculated_fcf"),
+        "margen_ebitda": ratios.get("ratio_ebitda_margin"),
+        "roe": ratios.get("ratio_return_on_equity"),
+    }
+
+
+def descargar_ratio_diario(ticker: str, exchange: str, ratio: str) -> pd.DataFrame:
+    response = requests.get(
+        url_fiscal
+        + "v1/company/ratios/daily/{}?ticker={}&exchange={}&apiKey={}".format(
+            ratio, ticker, exchange, os.getenv("FISCAL_API_KEY")
+        )
+    )
+    if response.status_code != 200:
+        raise ValueError(f"No se ha podido descargar {ratio} de {ticker}")
+
+    df = pd.DataFrame(response.json())
+    df["fecha"] = pd.to_datetime(df["date"])
+    return df[["fecha", "ratio"]]
+
+
+def descargar_multiplos(ticker: str, exchange: str = "BME") -> pd.DataFrame:
+    per = descargar_ratio_diario(ticker, exchange, "ratio_price_to_earnings")
+    ev_ebitda = descargar_ratio_diario(ticker, exchange, "ratio_ev_to_ebitda")
+    per = per.rename(columns={"ratio": "per"})
+    ev_ebitda = ev_ebitda.rename(columns={"ratio": "ev_ebitda"})
+    df = per.merge(ev_ebitda, on="fecha", how="outer")
+    df = df[df["fecha"] >= df["fecha"].max() - pd.DateOffset(years=5)]
+    df["ticker"] = ticker
+    return df.sort_values("fecha").reset_index(drop=True)
+
+
+def descargar_resultados(ticker: str, exchange: str = "BME") -> pd.DataFrame:
+    trimestres = pedir_estado(ticker, exchange, "income-statement", "quarterly")
+    filas = []
+    for periodo in trimestres[:4]:
+        valores = periodo["metricsValues"]
+        fila = {
+            "trimestre": "T"
+            + str(periodo["fiscalQuarter"])
+            + " "
+            + str(periodo["fiscalYear"]),
+            "fecha": periodo["earningsDate"],
+            "ingresos": None,
+            "ebit": None,
+            "beneficio_neto": None,
+        }
+        if "income_statement_total_revenues" in valores:
+            fila["ingresos"] = valores["income_statement_total_revenues"]["value"]
+        if "income_statement_operating_profit" in valores:
+            fila["ebit"] = valores["income_statement_operating_profit"]["value"]
+        if "income_statement_net_income_attributable_to_common_shareholders" in valores:
+            fila["beneficio_neto"] = valores[
+                "income_statement_net_income_attributable_to_common_shareholders"
+            ]["value"]
+        filas.append(fila)
+    df = pd.DataFrame(filas)
+    df["ticker"] = ticker
+    return df
+
+
 def nivel_deuda(deuda_neta_ebitda: float) -> str:
     if deuda_neta_ebitda <= 0:
         return "Caja neta"
@@ -257,6 +380,9 @@ def descargar_datos_fiscal(activos: pd.DataFrame) -> tuple[pd.DataFrame, pd.Data
     empresas = activos[activos["clase"] == "Acción"].reset_index(drop=True)
     tablas = []
     perfiles = []
+    financieros = []
+    multiplos = []
+    resultados = []
     for i in range(len(empresas)):
         noticias = descargar_noticias(
             empresas.loc[i, "ticker"], empresas.loc[i, "mercado"]
@@ -273,11 +399,28 @@ def descargar_datos_fiscal(activos: pd.DataFrame) -> tuple[pd.DataFrame, pd.Data
         perfil["isin"] = empresas.loc[i, "isin"]
         perfiles.append(perfil)
 
+        datos = descargar_financieros(
+            empresas.loc[i, "ticker"], empresas.loc[i, "mercado"]
+        )
+        datos["isin"] = empresas.loc[i, "isin"]
+        financieros.append(datos)
+        multiplos.append(
+            descargar_multiplos(empresas.loc[i, "ticker"], empresas.loc[i, "mercado"])
+        )
+        resultados.append(
+            descargar_resultados(empresas.loc[i, "ticker"], empresas.loc[i, "mercado"])
+        )
+
     noticias = pd.concat(tablas, ignore_index=True)
     noticias = noticias.sort_values("fecha", ascending=False).reset_index(drop=True)
     perfiles = pd.DataFrame(perfiles)
     noticias.to_csv(DATA_DIR / "noticias.csv", index=False)
     perfiles.to_csv(DATA_DIR / "perfiles.csv", index=False)
+    pd.DataFrame(financieros).to_csv(DATA_DIR / "financieros.csv", index=False)
+    multiplos = pd.concat(multiplos, ignore_index=True)
+    multiplos.to_csv(DATA_DIR / "multiplos.csv", index=False)
+    resultados = pd.concat(resultados, ignore_index=True)
+    resultados.to_csv(DATA_DIR / "resultados.csv", index=False)
     return noticias, perfiles
 
 
