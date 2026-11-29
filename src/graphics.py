@@ -62,9 +62,13 @@ def grafico_plusvalias(posiciones: pd.DataFrame) -> go.Figure:
             orientation="h",
             marker_color=colores,
             text=df["plusvalia_pct"].round(1).astype(str) + " %",
-            textposition="auto",
+            textposition="outside",
         )
     )
+    minimo = min(df["plusvalia_pct"].min(), 0)
+    maximo = max(df["plusvalia_pct"].max(), 0)
+    margen = (maximo - minimo) * 0.15
+    fig.update_xaxes(range=[minimo - margen, maximo + margen])
     fig.update_layout(
         title="Rentabilidad de cada posición",
         xaxis_title="Plusvalía (%)",
@@ -401,5 +405,35 @@ def grafico_operaciones(operaciones: pd.DataFrame) -> go.Figure:
         height=450,
         legend=dict(orientation="h", y=-0.15),
         margin=dict(l=40, r=20, t=60, b=40),
+    )
+    return fig
+
+
+def grafico_deuda(perfiles: pd.DataFrame) -> go.Figure:
+    colores = {
+        "Caja neta": "mediumseagreen",
+        "Poca deuda": "steelblue",
+        "Deuda moderada": "darkorange",
+        "Mucha deuda": "firebrick",
+    }
+    df = perfiles.sort_values("deuda_neta_ebitda")
+    fig = go.Figure()
+    for nivel in colores.keys():
+        datos = df[df["nivel_deuda"] == nivel]
+        fig.add_trace(
+            go.Bar(
+                x=datos["deuda_neta_ebitda"],
+                y=datos["nombre"],
+                orientation="h",
+                marker_color=colores[nivel],
+                name=nivel,
+            )
+        )
+    fig.update_layout(
+        title="Deuda neta / EBITDA",
+        plot_bgcolor="white",
+        height=350,
+        legend=dict(orientation="h", y=-0.2),
+        margin=dict(l=20, r=20, t=40, b=20),
     )
     return fig

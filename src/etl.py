@@ -225,6 +225,34 @@ def descargar_perfil(ticker: str, exchange: str = "BME") -> dict:
     }
 
 
+def descargar_ratios(ticker: str, exchange: str = "BME") -> dict:
+    response = requests.get(
+        url_fiscal
+        + "v1/company/ratios?ticker={}&exchange={}&apiKey={}".format(
+            ticker, exchange, os.getenv("FISCAL_API_KEY")
+        )
+    )
+    if response.status_code != 200:
+        raise ValueError(f"No se han podido descargar los ratios de {ticker}")
+
+    valores = response.json()["data"][0]["metricValues"]
+    return {
+        "deuda_patrimonio": valores.get("ratio_debt_to_equity"),
+        "deuda_neta_ebitda": valores.get("ratio_net_debt_to_ebitda"),
+    }
+
+
+def nivel_deuda(deuda_neta_ebitda: float) -> str:
+    if deuda_neta_ebitda <= 0:
+        return "Caja neta"
+    elif deuda_neta_ebitda <= 1.5:
+        return "Poca deuda"
+    elif deuda_neta_ebitda <= 3:
+        return "Deuda moderada"
+    else:
+        return "Mucha deuda"
+
+
 def descargar_datos_fiscal(activos: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     empresas = activos[activos["clase"] == "Acción"].reset_index(drop=True)
     tablas = []
@@ -238,6 +266,10 @@ def descargar_datos_fiscal(activos: pd.DataFrame) -> tuple[pd.DataFrame, pd.Data
         tablas.append(noticias)
 
         perfil = descargar_perfil(empresas.loc[i, "ticker"], empresas.loc[i, "mercado"])
+        ratios = descargar_ratios(empresas.loc[i, "ticker"], empresas.loc[i, "mercado"])
+        perfil["deuda_patrimonio"] = ratios["deuda_patrimonio"]
+        perfil["deuda_neta_ebitda"] = ratios["deuda_neta_ebitda"]
+        perfil["nivel_deuda"] = nivel_deuda(ratios["deuda_neta_ebitda"])
         perfil["isin"] = empresas.loc[i, "isin"]
         perfiles.append(perfil)
 

@@ -15,7 +15,7 @@ from src.graphics import grafico_comparacion, grafico_composicion
 from src.graphics import grafico_drawdown, grafico_evolucion, grafico_mensual
 from src.graphics import grafico_historico, grafico_pesos, grafico_plusvalias
 from src.graphics import grafico_correlaciones, grafico_grupos
-from src.graphics import grafico_silhouette, grafico_volatilidad
+from src.graphics import grafico_deuda, grafico_silhouette, grafico_volatilidad
 from src.graphics import grafico_operaciones
 from src.model import agrupar_activos, entrenar_modelos, predecir_volatilidad
 
@@ -366,6 +366,7 @@ def seccion_cartera(
     grupos: pd.DataFrame,
     correlaciones: pd.DataFrame,
     silhouette: pd.DataFrame,
+    perfiles: pd.DataFrame,
 ) -> html.Div:
     filas_cartera = []
     for i in range(len(posiciones)):
@@ -544,6 +545,22 @@ def seccion_cartera(
             dcc.Graph(
                 id="pie_charts",
                 style={"display": "none"},
+            ),
+            html.H3(
+                children=["Estructura de capital"],
+                style={"margin": "20px 10px 10px 10px"},
+            ),
+            html.P(
+                children=[
+                    "Años de beneficio operativo (EBITDA) que necesita cada empresa"
+                    " para pagar su deuda neta. Si es negativo, tiene más caja que"
+                    " deuda. Datos de Fiscal AI."
+                ],
+                style={"margin": "10px", "color": "gray", "font-size": "14px"},
+            ),
+            dcc.Graph(
+                figure=grafico_deuda(perfiles),
+                id="figura_deuda",
             ),
         ],
         style={
@@ -794,6 +811,8 @@ def crear_layout() -> html.Div:
     silhouette = leer_csv("silhouette.csv")
     correlaciones = pd.read_csv(DATA_DIR / "correlaciones.csv", index_col=0)
     grupos = leer_csv("grupos.csv")
+    perfiles = leer_csv("perfiles.csv")
+    perfiles = perfiles.merge(posiciones[["isin", "nombre"]], on="isin")
     grupos = grupos.merge(posiciones[["ticker", "nombre"]], on="ticker")
     operaciones = leer_csv("operaciones_limpias.csv")
     operaciones["fecha"] = pd.to_datetime(operaciones["fecha"])
@@ -856,7 +875,13 @@ def crear_layout() -> html.Div:
             ),
             seccion_inicio(posiciones, evolucion, noticias),
             seccion_cartera(
-                posiciones, evolucion, noticias, grupos, correlaciones, silhouette
+                posiciones,
+                evolucion,
+                noticias,
+                grupos,
+                correlaciones,
+                silhouette,
+                perfiles,
             ),
             seccion_rentabilidad(evolucion),
             seccion_operaciones(operaciones, nombres_activos()),
@@ -1117,6 +1142,11 @@ def actualizar_noticias(isin):
             + str(perfil["industria"])
             + " | Capitalización: "
             + formato(perfil["capitalizacion"] / 1000000, " M$")
+            + " | Deuda neta / EBITDA: "
+            + formato(perfil["deuda_neta_ebitda"], "")
+            + " ("
+            + perfil["nivel_deuda"]
+            + ")"
         )
         datos = [
             html.P(children=[perfil["descripcion"]], style={"margin": "0px"}),
