@@ -1,9 +1,9 @@
-ISIN,Ticker,Nombre,Activo,Clase,Sector,Region,Fiscal
-IE00B03HCZ61,0P00000RQC.F,Vanguard Global,Vanguard Global Stock Index Fund EUR Acc,Fondo indexado,Global diversificado,Global,
-IE0032126645,0P00000SUJ.F,Vanguard S&P 500,Vanguard U.S. 500 Stock Index Fund EUR Acc,Fondo indexado,Global diversificado,EEUU,
-ES0110077031,0P00007W7B.F,Arbarin,Arbarin SICAV,Fondo activo,Global flexible,Global,
-ES0113900J37,SAN.MC,Santander,Banco Santander,Acción,Financiero,España,SAN
-ES0113211835,BBVA.MC,BBVA,Banco Bilbao Vizcaya Argentaria,Acción,Financiero,España,BBVA
-ES0144580Y14,IBE.MC,Iberdrola,Iberdrola,Acción,Utilities,España,IBE
-ES0148396007,ITX.MC,Inditex,Inditex,Acción,Consumo,España,ITX
-ES0173516115,REP.MC,Repsol,Repsol,Acción,Energía,España,REP
+isin,ticker,nombre,activo,clase,sector,region
+US4642863926,URTH,iShares MSCI World,iShares MSCI World ETF,ETF,Global diversificado,Global
+US4642872000,IVV,iShares S&P 500,iShares Core S&P 500 ETF,ETF,Global diversificado,EEUU
+ES0110077031,,Arbarin,Arbarin SICAV,Fondo activo,Global flexible,Global
+ES0113900J37,SAN,Santander,Banco Santander,Acción,Financiero,España
+ES0113211835,BBVA,BBVA,Banco Bilbao Vizcaya Argentaria,Acción,Financiero,España
+ES0144580Y14,IBE,Iberdrola,Iberdrola,Acción,Utilities,España
+ES0148396007,ITX,Inditex,Inditex,Acción,Consumo,España
+ES0173516115,REP,Repsol,Repsol,Acción,Energía,España
