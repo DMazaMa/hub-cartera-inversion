@@ -523,6 +523,10 @@ def grafico_multiplo(
         legend=dict(orientation="h", y=-0.15),
         margin=dict(l=40, r=40, t=60, b=40),
     )
+    fig.update_layout(separators=",.")
     fig.update_yaxes(title_text=multiplo + " (x)", secondary_y=False)
-    fig.update_yaxes(title_text="Precio (€)", showgrid=False, secondary_y=True)
+    fig.update_yaxes(
+        title_text="Precio (€)", showgrid=False, tickformat=",.0f", secondary_y=True
+    )
+    fig.update_yaxes(title_font_color=negro)
     return estilo(fig)
