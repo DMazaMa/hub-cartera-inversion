@@ -3,7 +3,7 @@ import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, ctx, dcc, html
 
 from src.etl import DATA_DIR, indices, leer_tabla, normalize_columns
-from src.etl import rentabilidad_mensual
+from src.etl import descargar_datos_fiscal, rentabilidad_mensual
 from src.graphics import grafico_comparacion, grafico_composicion
 from src.graphics import grafico_drawdown, grafico_evolucion, grafico_mensual
 from src.graphics import grafico_historico, grafico_pesos, grafico_plusvalias
@@ -23,6 +23,29 @@ mensual = rentabilidad_mensual(evolucion)
 operaciones = pd.read_csv(DATA_DIR / "operaciones_limpias.csv")
 operaciones["fecha"] = pd.to_datetime(operaciones["fecha"])
 activos = normalize_columns(leer_tabla(DATA_DIR / "activos.csv"))
+
+try:
+    noticias, perfiles = descargar_datos_fiscal(activos)
+except Exception:
+    noticias = pd.read_csv(DATA_DIR / "noticias.csv")
+    perfiles = pd.read_csv(DATA_DIR / "perfiles.csv")
+
+tipos_noticia = {
+    "financing": "Financiación",
+    "ma": "Fusiones y adquisiciones",
+    "partnership": "Acuerdos",
+    "analyst": "Analistas",
+    "esg": "Sostenibilidad",
+    "regulatory": "Regulación",
+    "expansion": "Expansión",
+    "product_launch": "Lanzamiento",
+    "market_commentary": "Mercado",
+    "technology": "Tecnología",
+    "legal": "Legal",
+    "earnings": "Resultados",
+    "dividend": "Dividendos",
+    "other": "Otros",
+}
 
 nombres = {}
 for i in range(len(activos)):
@@ -109,6 +132,48 @@ estilo_cabecera = {
     "text-align": "right",
     "white-space": "nowrap",
 }
+
+
+def noticia(fila: pd.Series) -> html.Div:
+    tipo = fila["tipo"]
+    if tipo in tipos_noticia.keys():
+        tipo = tipos_noticia[tipo]
+    return html.Div(
+        children=[
+            html.P(
+                children=[fila["fecha"] + " | " + fila["nombre"] + " | " + tipo],
+                style={"margin": "0px", "color": "gray", "font-size": "13px"},
+            ),
+            html.A(
+                children=[fila["titulo"]],
+                href=fila["url"],
+                target="_blank",
+                style={
+                    "color": "midnightblue",
+                    "font-weight": "bold",
+                    "text-decoration": "none",
+                },
+            ),
+            html.P(
+                children=[fila["resumen"]],
+                style={"margin": "5px 0px 0px 0px", "font-size": "14px"},
+            ),
+        ],
+        style={
+            "backgroundColor": "white",
+            "padding": "12px",
+            "margin": "10px",
+            "border-radius": "8px",
+            "box-shadow": "0px 1px 4px lightgray",
+        },
+    )
+
+
+def lista_noticias(df: pd.DataFrame, n: int) -> list:
+    lista = []
+    for i in range(min(n, len(df))):
+        lista.append(noticia(df.iloc[i]))
+    return lista
 
 
 def tabla(cabeceras: list, filas: list) -> html.Div:
@@ -232,6 +297,18 @@ estilo_boton = {
     "cursor": "pointer",
 }
 
+noticias_cartera = []
+for i in range(len(posiciones)):
+    df = noticias[noticias["isin"] == posiciones.loc[i, "isin"]]
+    if len(df) > 0:
+        noticias_cartera.append(
+            html.H4(
+                children=[posiciones.loc[i, "nombre"]],
+                style={"margin": "15px 10px 0px 10px"},
+            )
+        )
+        noticias_cartera = noticias_cartera + lista_noticias(df, 3)
+
 botones = []
 for i in range(len(secciones)):
     botones.append(
@@ -312,6 +389,11 @@ app.layout = html.Div(
                     id="figura_evolucion",
                     style={"margin": "10px"},
                 ),
+                html.H3(
+                    children=["Últimas noticias de mi cartera"],
+                    style={"margin": "20px 10px 10px 10px"},
+                ),
+                html.Div(children=lista_noticias(noticias, 4), id="noticias_inicio"),
             ],
             id="seccion_inicio",
         ),
@@ -327,6 +409,11 @@ app.layout = html.Div(
                     id="figura_plusvalias",
                     style={"margin": "10px"},
                 ),
+                html.H3(
+                    children=["Noticias de mis empresas"],
+                    style={"margin": "20px 10px 10px 10px"},
+                ),
+                html.Div(children=noticias_cartera, id="noticias_cartera"),
             ],
             id="seccion_cartera",
         ),
@@ -532,6 +619,7 @@ app.layout = html.Div(
                     style={"width": "250px", "margin": "10px"},
                 ),
                 html.P(id="nombre_ficha", style={"margin": "10px", "color": "gray"}),
+                html.Div(id="perfil_ficha", style={"margin": "10px"}),
                 html.Div(id="datos_ficha"),
                 dcc.Graph(id="figura_historico", style={"margin": "10px"}),
                 html.H3(
@@ -548,6 +636,11 @@ app.layout = html.Div(
                 ),
                 html.Div(id="datos_modelo"),
                 dcc.Graph(id="figura_volatilidad", style={"margin": "10px"}),
+                html.H3(
+                    children=["Noticias"],
+                    style={"margin": "20px 10px 10px 10px"},
+                ),
+                html.Div(id="noticias_ficha"),
             ],
             id="seccion_ficha",
         ),
@@ -759,6 +852,39 @@ def actualizar_modelo(isin):
         return (fig, {"display": "block", "margin": "10px"}, datos)
     else:
         return (go.Figure(data=[], layout={}), {"display": "none"}, [])
+
+
+@app.callback(
+    Output("perfil_ficha", "children"),
+    Output("noticias_ficha", "children"),
+    Input("dropdown_ficha", "value"),
+)
+def actualizar_noticias(isin):
+    perfil = perfiles[perfiles["isin"] == isin]
+    if len(perfil) > 0:
+        perfil = perfil.iloc[0]
+        texto = (
+            "CEO: "
+            + str(perfil["ceo"])
+            + " | Fundada en "
+            + str(int(perfil["fundacion"]))
+            + " | "
+            + str(perfil["industria"])
+            + " | Capitalización: "
+            + formato(perfil["capitalizacion"] / 1000000, " M$")
+        )
+        datos = [
+            html.P(children=[perfil["descripcion"]], style={"margin": "0px"}),
+            html.P(children=[texto], style={"color": "gray", "font-size": "14px"}),
+        ]
+        lista = lista_noticias(noticias[noticias["isin"] == isin], 5)
+        return (datos, lista)
+    else:
+        aviso = html.P(
+            children=["Fiscal AI solo tiene datos y noticias de empresas cotizadas."],
+            style={"margin": "10px", "color": "gray"},
+        )
+        return ([], [aviso])
 
 
 if __name__ == "__main__":
