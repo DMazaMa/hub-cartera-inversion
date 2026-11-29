@@ -33,6 +33,10 @@ tipos_noticia = {
     "legal": "Legal",
     "earnings": "Resultados",
     "dividend": "Dividendos",
+    "restructuring": "Reestructuración",
+    "buyback": "Recompra de acciones",
+    "management": "Directivos",
+    "guidance": "Previsiones",
     "other": "Otros",
 }
 
