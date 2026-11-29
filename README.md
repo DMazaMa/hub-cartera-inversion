@@ -39,10 +39,10 @@ La página de inicio funciona como menú. Desde ella se entra a cada sección co
 | Página | Contenido |
 | --- | --- |
 | Inicio | Cinta con lo que sube o baja cada posición en el día, subida del extracto de operaciones, resumen de la cartera, botones a cada sección y últimas noticias |
-| Cartera | Títulos, precio medio, precio actual, valor de mercado, plusvalía en € y %, peso de cada posición, grupos de riesgo con K-Means y noticias. A la derecha, una barra lateral con la composición por posición, clase de activo, sector y región |
+| Cartera | Rentabilidad de hoy, de los últimos 12 meses y del año de la cartera y de cada posición, títulos, precio medio, precio actual, valor de mercado, plusvalía en € y %, peso, grupos de activos que se mueven juntos y noticias. A la derecha, una barra lateral con la composición por posición, clase de activo, sector y región, y la estructura de capital de cada empresa |
 | Rentabilidad | Rentabilidad total y del año, volatilidad, máxima caída, comparación con MSCI World, S&P 500 o MSCI España, rentabilidad mensual y drawdown |
 | Operaciones | Gráfica de las operaciones por fecha, activo y tipo, y registro de compras, ventas, dividendos y comisiones con filtros por fecha, activo y tipo |
-| Ficha de activo | Perfil de la empresa, datos de la posición, histórico de precio con compras y ventas, volatilidad prevista del mes siguiente y noticias. En los fondos sin datos, aviso y casilla para meter el precio a mano |
+| Ficha de activo | Perfil de la empresa con su deuda neta / EBITDA, rentabilidad de hoy, de 12 meses y del año, datos de la posición, histórico de precio con compras y ventas, volatilidad prevista del mes siguiente y noticias. En los fondos sin datos, aviso y casilla para meter el precio a mano |
 
 ## Capturas
 
@@ -81,6 +81,12 @@ Para probar la app sin subir datos personales uso `data/operaciones_ejemplo.xlsx
 
 Los extractos reales van en `data/privado/`, que está en el `.gitignore`.
 
+## Guardado de las operaciones
+
+Cada extracto que se sube desde la app se suma a las operaciones que ya había, quitando las repetidas. Las operaciones y los precios metidos a mano se guardan en `data/privado/` y, además, en un repositorio privado de GitHub a través de su API. Así no se pierden cuando Render reinicia la app, que en el plan gratuito pasa cada vez que se duerme. Este repositorio es público, así que los datos personales nunca se guardan aquí.
+
+Para activarlo hacen falta dos variables de entorno: `GITHUB_TOKEN` (un token con permiso de lectura y escritura sobre el contenido del repositorio privado) y `GITHUB_REPO_DATOS` (por ejemplo, `usuario/hub-cartera-datos`). Sin ellas, los datos se guardan solo en el disco del servidor.
+
 ## Pipeline de procesamiento
 
 Sigo el esquema visto en clase: datos → limpieza → KPIs → modelo → visualización.
@@ -96,12 +102,12 @@ Sigo el esquema visto en clase: datos → limpieza → KPIs → modelo → visua
 El modelo está en `src/model.py` y sigue el patrón del curso: cargar datos → DataFrame → X/y → split → fit → métricas en test → guardar con `joblib` → servir en Dash.
 
 - **Regresión de riesgo.** Predigo la volatilidad del mes siguiente de cada posición a partir de rendimientos y volatilidades pasadas en ventanas móviles. Uso ElasticNet y lo evalúo con MSE, RMSE, MAE y R². El split respeta el orden temporal para evitar fuga de información. Se ve en la ficha de cada activo.
-- **Clustering de posiciones.** Agrupo los activos según su perfil de rentabilidad y riesgo con K-Means, eligiendo el número de grupos con el método del codo y el silhouette score. Así se ve si la diversificación es real o solo aparente. Se ve en la página de composición.
+- **Diversificación.** Agrupo los activos que se mueven juntos con clustering jerárquico (`AgglomerativeClustering`) sobre la matriz de correlaciones de sus rentabilidades semanales de los últimos 5 años, usando 1 − correlación como distancia. El número de grupos lo elijo con el silhouette score. Uso rentabilidades semanales porque las bolsas de Madrid y Nueva York cierran a horas distintas y con datos diarios las correlaciones salen más bajas de lo que son. Se ve en la página de cartera. Al principio usaba K-Means sobre rentabilidad y volatilidad, pero dos activos con el mismo riesgo pueden moverse de forma muy distinta, y eso es lo que dice si una cartera está diversificada.
 
 Resultados con la cartera de ejemplo:
 
 - **ElasticNet.** En los 9 activos con precio diario el error medio (MAE) en test es menor que el de suponer que la volatilidad del mes siguiente será igual que la del último mes. Por ejemplo, en Amazon baja de 13,28 a 9,24 puntos. El R² en test es bajo porque el periodo de test (desde mediados de 2025) fue más tranquilo que el de entrenamiento.
-- **K-Means.** Con el método del codo elijo 3 grupos (silhouette = 0,37): riesgo bajo (los dos ETFs, Iberdrola e Inditex), riesgo medio (ROVI, Microsoft y STERIS) y riesgo alto (ASM International y Amazon).
+- **Clustering jerárquico.** El silhouette elige 2 grupos (0,29): uno con los dos ETFs, Amazon, Microsoft, ASM International y STERIS (correlación media 0,48) y otro con ROVI, Iberdrola e Inditex (0,23). Los ETFs ya llevan dentro Amazon y Microsoft, así que esa parte de la cartera diversifica poco.
 - Los fondos con precio manual no entran en los modelos porque no tienen precio diario.
 
 Los modelos se reentrenan al arrancar la app (o con `python -m src.model`) y se guardan en `models/`.
@@ -174,7 +180,7 @@ python -m src.etl
 python -m src.model
 ```
 
-Para cargar otra cartera, se sube el Excel de operaciones desde la página de inicio. Se guarda en `data/privado/`, que no se sube al repositorio.
+Para cargar otra cartera, se sube el Excel de operaciones desde la página de inicio. Se guarda en `data/privado/`, que no se sube al repositorio, y en el repositorio privado de GitHub si está configurado.
 
 ## Despliegue
 
@@ -191,10 +197,11 @@ URL pública: https://hub-cartera-inversion.onrender.com
 | 3. KPIs | Posiciones, plusvalías, rentabilidades y composición | Hecho |
 | 4. Dashboard | Inicio con menú y cinta de cotizaciones, Cartera con composición lateral, Rentabilidad y Operaciones | Hecho |
 | 5. Ficha de activo | Histórico, datos de la empresa y noticias | Hecho |
-| 6. Modelos | Volatilidad del mes siguiente y agrupación de posiciones con K-Means | Hecho |
+| 6. Modelos | Volatilidad del mes siguiente y agrupación de los activos que se mueven juntos | Hecho |
 | 7. Despliegue | Despliegue en Render, adaptación al móvil y pruebas | Hecho |
-| 8. Ampliación | Subida del extracto y precio manual de los fondos desde la app (`dcc.Upload` y `dcc.Input`) | Hecho |
-| 9. Cierre | Documentación y presentación final | En curso |
+| 8. Ampliación | Subida del extracto y precio manual de los fondos desde la app (`dcc.Upload` y `dcc.Input`), guardado en GitHub y estructura de capital | Hecho |
+| 9. Chat | Chat sobre la cartera con Claude y las funciones de Fiscal AI como herramientas | Pendiente |
+| 10. Cierre | Documentación y presentación final | En curso |
 
 ## Aviso
 
