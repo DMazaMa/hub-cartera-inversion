@@ -39,10 +39,10 @@ La página de inicio funciona como menú. Desde ella se entra a cada sección co
 | Página | Contenido |
 | --- | --- |
 | Inicio | Cinta con lo que sube o baja cada posición en el día, subida del extracto de operaciones, resumen de la cartera, botones a cada sección y últimas noticias |
-| Cartera | Rentabilidad de hoy, de los últimos 12 meses y del año de la cartera y de cada posición, títulos, precio medio, precio actual, valor de mercado, plusvalía en € y %, peso, grupos de activos que se mueven juntos y noticias. A la derecha, una barra lateral con la composición por posición, clase de activo, sector y región, y la estructura de capital de cada empresa |
+| Cartera | Rentabilidad de hoy, de los últimos 12 meses y del año de la cartera y de cada posición, títulos, precio medio, precio actual, valor de mercado, plusvalía en € y %, peso (con selector de columnas y fila de total), grupos de activos que se mueven juntos y noticias. A la derecha, una barra lateral con la composición por posición, clase de activo, sector y región, y la estructura de capital de cada empresa |
 | Rentabilidad | Rentabilidad total y del año, volatilidad, máxima caída, comparación con MSCI World, S&P 500 o MSCI España, rentabilidad mensual y drawdown |
-| Operaciones | Gráfica de las operaciones por fecha, activo y tipo, y registro de compras, ventas, dividendos y comisiones con filtros por fecha, activo y tipo |
-| Ficha de activo | Perfil de la empresa con su deuda neta / EBITDA, rentabilidad de hoy, de 12 meses y del año, datos de la posición, histórico de precio con compras y ventas, volatilidad prevista del mes siguiente y noticias. En los fondos sin datos, aviso y casilla para meter el precio a mano |
+| Operaciones | Gráfica de compras, ventas y dividendos por mes con el capital neto aportado acumulado, y registro de compras, ventas, dividendos y comisiones con filtros por fecha, activo y tipo |
+| Ficha de activo | Perfil de la empresa con su deuda neta / EBITDA, rentabilidad de hoy, de 12 meses y del año, datos de la posición, histórico de precio con compras y ventas, múltiplos de valoración (P/E, EV/EBITDA, EV/EBIT) y datos de los últimos 12 meses (ingresos, gastos operativos, EBITDA, EBIT, beneficio neto, capex, flujo de caja libre), últimos resultados trimestrales, evolución del P/E y del EV/EBITDA frente al precio, volatilidad prevista del mes siguiente y noticias. En los fondos sin datos, aviso y casilla para meter el precio a mano |
 
 ## Capturas
 

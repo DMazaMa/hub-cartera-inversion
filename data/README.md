@@ -13,5 +13,8 @@ Ficheros de datos que usa la aplicación.
 | Ficheros limpios y resúmenes (`.csv`) | Generados por `src/etl.py` y `src/model.py` | Datos que pinta la app |
 | `correlaciones.csv`, `grupos.csv` y `silhouette.csv` | `src/model.py` | Diversificación de la cartera |
 | `noticias.csv` y `perfiles.csv` | Fiscal AI | Noticias, perfil y estructura de capital de cada empresa |
+| `financieros.csv` | Fiscal AI | Múltiplos y datos de los últimos 12 meses de cada empresa |
+| `multiplos.csv` | Fiscal AI | P/E y EV/EBITDA diarios de los últimos 5 años |
+| `resultados.csv` | Fiscal AI | Ingresos, EBIT y beneficio neto de los 4 últimos trimestres |
 
 Los extractos reales van en `data/privado/`, que está en el `.gitignore`, para no subir datos personales al repositorio.
