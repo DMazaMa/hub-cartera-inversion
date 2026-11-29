@@ -2,33 +2,17 @@ import pandas as pd
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, ctx, dcc, html
 
-from src.etl import DATA_DIR, indices, leer_activos
-from src.etl import descargar_datos_fiscal, rentabilidad_mensual
+from src.etl import DATA_DIR, actualizar_datos, indices, leer_activos
+from src.etl import rentabilidad_mensual
 from src.graphics import grafico_comparacion, grafico_composicion
 from src.graphics import grafico_drawdown, grafico_evolucion, grafico_mensual
 from src.graphics import grafico_historico, grafico_pesos, grafico_plusvalias
 from src.graphics import grafico_codo, grafico_grupos, grafico_volatilidad
-from src.model import predecir_volatilidad
+from src.model import agrupar_activos, entrenar_modelos, predecir_volatilidad
 
-posiciones = pd.read_csv(DATA_DIR / "posiciones.csv")
-evolucion = pd.read_csv(DATA_DIR / "evolucion.csv")
-precios_indices = pd.read_csv(DATA_DIR / "indices.csv")
-precios = pd.read_csv(DATA_DIR / "precios.csv")
-precios["fecha"] = pd.to_datetime(precios["fecha"])
-metricas = pd.read_csv(DATA_DIR / "metricas_modelos.csv")
-codo = pd.read_csv(DATA_DIR / "codo.csv")
-grupos = pd.read_csv(DATA_DIR / "grupos.csv")
-grupos = grupos.merge(posiciones[["ticker", "nombre"]], on="ticker")
-mensual = rentabilidad_mensual(evolucion)
-operaciones = pd.read_csv(DATA_DIR / "operaciones_limpias.csv")
-operaciones["fecha"] = pd.to_datetime(operaciones["fecha"])
-activos = leer_activos()
-
-try:
-    noticias, perfiles = descargar_datos_fiscal(activos)
-except Exception:
-    noticias = pd.read_csv(DATA_DIR / "noticias.csv")
-    perfiles = pd.read_csv(DATA_DIR / "perfiles.csv")
+actualizar_datos()
+entrenar_modelos()
+agrupar_activos()
 
 tipos_noticia = {
     "financing": "Financiación",
@@ -47,24 +31,6 @@ tipos_noticia = {
     "other": "Otros",
 }
 
-nombres = {}
-for i in range(len(activos)):
-    nombres[activos.loc[i, "isin"]] = activos.loc[i, "nombre"]
-
-valor_total = posiciones["valor"].sum()
-invertido_total = posiciones["invertido"].sum()
-plusvalia_total = valor_total - invertido_total
-dividendos_total = posiciones["dividendos"].sum()
-
-rentabilidad_total = evolucion["rentabilidad"].iloc[-1]
-volatilidad = evolucion["rendimiento"].std() * (252**0.5) * 100
-maximo_drawdown = evolucion["drawdown"].min()
-anio_actual = evolucion["fecha"].iloc[-1][:4]
-acumulado = 1
-for r in evolucion[evolucion["fecha"] >= anio_actual + "-01-01"]["rendimiento"]:
-    acumulado = acumulado * (1 + r)
-rentabilidad_ytd = (acumulado - 1) * 100
-
 secciones = [
     "Inicio",
     "Cartera",
@@ -81,6 +47,18 @@ ids_secciones = [
     "operaciones",
     "ficha",
 ]
+
+
+def leer_csv(fichero: str) -> pd.DataFrame:
+    return pd.read_csv(DATA_DIR / fichero)
+
+
+def nombres_activos() -> dict:
+    activos = leer_activos()
+    nombres = {}
+    for i in range(len(activos)):
+        nombres[activos.loc[i, "isin"]] = activos.loc[i, "nombre"]
+    return nombres
 
 
 def formato(numero: float, simbolo: str = " €") -> str:
@@ -131,6 +109,15 @@ estilo_cabecera = {
     "color": "white",
     "text-align": "right",
     "white-space": "nowrap",
+}
+estilo_boton = {
+    "height": "40px",
+    "padding": "0px 20px",
+    "margin-right": "10px",
+    "border": "1px solid steelblue",
+    "border-radius": "20px",
+    "font-size": "15px",
+    "cursor": "pointer",
 }
 
 
@@ -227,454 +214,501 @@ def nombre_posicion(posicion: pd.Series) -> html.Span:
     return html.B(posicion["nombre"])
 
 
-filas_cartera = []
-for i in range(len(posiciones)):
-    plusvalia = posiciones.loc[i, "plusvalia"]
-    filas_cartera.append(
-        [
-            nombre_posicion(posiciones.loc[i]),
-            formato(posiciones.loc[i, "titulos"], ""),
-            formato(posiciones.loc[i, "precio_medio"]),
-            formato(posiciones.loc[i, "precio_actual"]),
-            formato(posiciones.loc[i, "valor"]),
-            html.Span(formato(plusvalia), style={"color": color_signo(plusvalia)}),
+def crear_cinta(posiciones: pd.DataFrame) -> list:
+    cinta = []
+    for i in range(len(posiciones)):
+        if posiciones.loc[i, "manual"]:
+            continue
+        variacion = posiciones.loc[i, "variacion_dia"]
+        if variacion >= 0:
+            flecha = "▲"
+        else:
+            flecha = "▼"
+        cinta.append(
             html.Span(
-                formato(posiciones.loc[i, "plusvalia_pct"], " %"),
-                style={"color": color_signo(plusvalia)},
-            ),
-            formato(posiciones.loc[i, "peso"], " %"),
-        ]
-    )
-
-cabeceras_cartera = [
-    "Activo",
-    "Títulos",
-    "Precio medio",
-    "Precio actual",
-    "Valor",
-    "Plusvalía",
-    "Plusvalía %",
-    "Peso",
-]
-
-options_dropdown_activo = []
-for isin in nombres.keys():
-    options_dropdown_activo.append({"label": nombres[isin], "value": isin})
-
-options_dropdown_ficha = []
-for i in range(len(posiciones)):
-    options_dropdown_ficha.append(
-        {"label": posiciones.loc[i, "nombre"], "value": posiciones.loc[i, "isin"]}
-    )
-
-options_dropdown_tipo = []
-for tipo in ["compra", "venta", "dividendo"]:
-    options_dropdown_tipo.append({"label": tipo.capitalize(), "value": tipo})
-
-options_checklist = [
-    {"value": "clase", "label": "Clase de activo"},
-    {"value": "sector", "label": "Sector"},
-    {"value": "region", "label": "Región"},
-]
-
-options_dropdown_indice = []
-for nombre in indices.keys():
-    options_dropdown_indice.append({"label": nombre, "value": nombre})
-
-cinta = []
-for i in range(len(posiciones)):
-    if posiciones.loc[i, "manual"]:
-        continue
-    variacion = posiciones.loc[i, "variacion_dia"]
-    if variacion >= 0:
-        flecha = "▲"
-    else:
-        flecha = "▼"
-    cinta.append(
-        html.Span(
-            children=[
-                posiciones.loc[i, "nombre"] + " ",
-                html.B(
-                    children=[flecha + " " + formato(variacion, " %")],
-                    style={"color": color_signo(variacion)},
-                ),
-            ],
-            style={"margin-right": "40px", "white-space": "nowrap"},
-        )
-    )
-
-estilo_boton = {
-    "height": "40px",
-    "padding": "0px 20px",
-    "margin-right": "10px",
-    "border": "1px solid steelblue",
-    "border-radius": "20px",
-    "font-size": "15px",
-    "cursor": "pointer",
-}
-
-noticias_cartera = []
-for i in range(len(posiciones)):
-    df = noticias[noticias["isin"] == posiciones.loc[i, "isin"]]
-    if len(df) > 0:
-        noticias_cartera.append(
-            html.H4(
-                children=[posiciones.loc[i, "nombre"]],
-                style={"margin": "15px 10px 0px 10px"},
+                children=[
+                    posiciones.loc[i, "nombre"] + " ",
+                    html.B(
+                        children=[flecha + " " + formato(variacion, " %")],
+                        style={"color": color_signo(variacion)},
+                    ),
+                ],
+                style={"margin-right": "40px", "white-space": "nowrap"},
             )
         )
-        noticias_cartera = noticias_cartera + lista_noticias(df, 3)
+    return cinta
 
-botones = []
-for i in range(len(secciones)):
-    botones.append(
-        html.Button(
-            children=[secciones[i]],
-            id="boton_" + ids_secciones[i],
-            n_clicks=0,
-            style=estilo_boton,
-        )
+
+def seccion_inicio(
+    posiciones: pd.DataFrame, evolucion: pd.DataFrame, noticias: pd.DataFrame
+) -> html.Div:
+    valor_total = posiciones["valor"].sum()
+    invertido_total = posiciones["invertido"].sum()
+    plusvalia_total = valor_total - invertido_total
+    dividendos_total = posiciones["dividendos"].sum()
+    return html.Div(
+        children=[
+            html.Div(
+                children=[
+                    tarjeta("Valor de la cartera", formato(valor_total)),
+                    tarjeta("Capital invertido", formato(invertido_total)),
+                    tarjeta(
+                        "Plusvalía latente",
+                        formato(plusvalia_total),
+                        color_signo(plusvalia_total),
+                    ),
+                    tarjeta(
+                        "Rentabilidad",
+                        formato(plusvalia_total / invertido_total * 100, " %"),
+                        color_signo(plusvalia_total),
+                    ),
+                    tarjeta("Dividendos cobrados", formato(dividendos_total)),
+                ],
+                id="fila_tarjetas",
+            ),
+            dcc.Graph(
+                figure=grafico_evolucion(evolucion),
+                id="figura_evolucion",
+                style={"margin": "10px"},
+            ),
+            html.H3(
+                children=["Últimas noticias de mi cartera"],
+                style={"margin": "20px 10px 10px 10px"},
+            ),
+            html.Div(children=lista_noticias(noticias, 4), id="noticias_inicio"),
+        ],
+        id="seccion_inicio",
     )
+
+
+def seccion_cartera(posiciones: pd.DataFrame, noticias: pd.DataFrame) -> html.Div:
+    filas_cartera = []
+    for i in range(len(posiciones)):
+        plusvalia = posiciones.loc[i, "plusvalia"]
+        filas_cartera.append(
+            [
+                nombre_posicion(posiciones.loc[i]),
+                formato(posiciones.loc[i, "titulos"], ""),
+                formato(posiciones.loc[i, "precio_medio"]),
+                formato(posiciones.loc[i, "precio_actual"]),
+                formato(posiciones.loc[i, "valor"]),
+                html.Span(formato(plusvalia), style={"color": color_signo(plusvalia)}),
+                html.Span(
+                    formato(posiciones.loc[i, "plusvalia_pct"], " %"),
+                    style={"color": color_signo(plusvalia)},
+                ),
+                formato(posiciones.loc[i, "peso"], " %"),
+            ]
+        )
+    cabeceras_cartera = [
+        "Activo",
+        "Títulos",
+        "Precio medio",
+        "Precio actual",
+        "Valor",
+        "Plusvalía",
+        "Plusvalía %",
+        "Peso",
+    ]
+
+    noticias_cartera = []
+    for i in range(len(posiciones)):
+        df = noticias[noticias["isin"] == posiciones.loc[i, "isin"]]
+        if len(df) > 0:
+            noticias_cartera.append(
+                html.H4(
+                    children=[posiciones.loc[i, "nombre"]],
+                    style={"margin": "15px 10px 0px 10px"},
+                )
+            )
+            noticias_cartera = noticias_cartera + lista_noticias(df, 3)
+
+    return html.Div(
+        children=[
+            html.H2(
+                children=["Posiciones de la cartera"],
+                style={"margin": "10px"},
+            ),
+            tabla(cabeceras_cartera, filas_cartera),
+            dcc.Graph(
+                figure=grafico_plusvalias(posiciones),
+                id="figura_plusvalias",
+                style={"margin": "10px"},
+            ),
+            html.H3(
+                children=["Noticias de mis empresas"],
+                style={"margin": "20px 10px 10px 10px"},
+            ),
+            html.Div(children=noticias_cartera, id="noticias_cartera"),
+        ],
+        id="seccion_cartera",
+    )
+
+
+def seccion_composicion(
+    posiciones: pd.DataFrame, codo: pd.DataFrame, grupos: pd.DataFrame
+) -> html.Div:
+    options_checklist = [
+        {"value": "clase", "label": "Clase de activo"},
+        {"value": "sector", "label": "Sector"},
+        {"value": "region", "label": "Región"},
+    ]
+    return html.Div(
+        children=[
+            html.H2(
+                children=["Composición de la cartera"],
+                style={"margin": "10px"},
+            ),
+            dcc.Graph(
+                figure=grafico_pesos(posiciones),
+                id="figura_pesos",
+                style={"margin": "10px"},
+            ),
+            html.H3(
+                children=["¿Cómo está repartida mi cartera?"],
+                style={"margin": "20px 10px 10px 10px"},
+            ),
+            html.Div(
+                children=[
+                    dcc.Checklist(
+                        options=options_checklist,
+                        value=["clase", "sector", "region"],
+                        labelStyle={
+                            "display": "inline-block",
+                            "font-size": "16px",
+                            "margin-right": "15px",
+                        },
+                        id="checklist_composicion",
+                        style={"display": "inline-block"},
+                    ),
+                    html.Button(
+                        children=["Mostrar"],
+                        id="boton_composicion_mostrar",
+                        n_clicks=0,
+                        style={
+                            "backgroundColor": "steelblue",
+                            "color": "white",
+                            "height": "35px",
+                            "width": "100px",
+                            "margin": "5px 0px",
+                            "border": "none",
+                            "border-radius": "5px",
+                            "cursor": "pointer",
+                        },
+                    ),
+                ],
+                style={"margin": "10px"},
+            ),
+            dcc.Graph(
+                id="pie_charts",
+                style={"display": "none"},
+            ),
+            html.H3(
+                children=["¿Está diversificada de verdad?"],
+                style={"margin": "20px 10px 10px 10px"},
+            ),
+            html.P(
+                children=[
+                    "K-Means agrupa las posiciones según su rentabilidad y"
+                    " volatilidad de los últimos 5 años. He elegido 3 grupos con"
+                    " el método del codo (silhouette = "
+                    + formato(codo.loc[2, "silhouette"], "")
+                    + "). Los fondos con precio manual no entran porque no"
+                    " tienen precio diario."
+                ],
+                style={"margin": "10px", "color": "gray"},
+            ),
+            dcc.Graph(
+                figure=grafico_grupos(grupos),
+                id="figura_grupos",
+                style={"margin": "10px"},
+            ),
+            dcc.Graph(
+                figure=grafico_codo(codo),
+                id="figura_codo",
+                style={"margin": "10px"},
+            ),
+        ],
+        id="seccion_composicion",
+    )
+
+
+def seccion_rentabilidad(evolucion: pd.DataFrame) -> html.Div:
+    rentabilidad_total = evolucion["rentabilidad"].iloc[-1]
+    volatilidad = evolucion["rendimiento"].std() * (252**0.5) * 100
+    maximo_drawdown = evolucion["drawdown"].min()
+    anio_actual = evolucion["fecha"].iloc[-1][:4]
+    acumulado = 1
+    for r in evolucion[evolucion["fecha"] >= anio_actual + "-01-01"]["rendimiento"]:
+        acumulado = acumulado * (1 + r)
+    rentabilidad_ytd = (acumulado - 1) * 100
+
+    options_dropdown_indice = []
+    for nombre in indices.keys():
+        options_dropdown_indice.append({"label": nombre, "value": nombre})
+
+    return html.Div(
+        children=[
+            html.H2(
+                children=["Rentabilidad de la cartera"],
+                style={"margin": "10px"},
+            ),
+            html.Div(
+                children=[
+                    tarjeta(
+                        "Rentabilidad total",
+                        formato(rentabilidad_total, " %"),
+                        color_signo(rentabilidad_total),
+                    ),
+                    tarjeta(
+                        "Rentabilidad " + anio_actual,
+                        formato(rentabilidad_ytd, " %"),
+                        color_signo(rentabilidad_ytd),
+                    ),
+                    tarjeta("Volatilidad anual", formato(volatilidad, " %")),
+                    tarjeta(
+                        "Máxima caída",
+                        formato(maximo_drawdown, " %"),
+                        "firebrick",
+                    ),
+                ],
+            ),
+            html.Div(
+                children=[
+                    html.P(
+                        children=["Comparar con:"],
+                        style={"display": "inline-block", "margin-right": "10px"},
+                    ),
+                    dcc.Dropdown(
+                        options=options_dropdown_indice,
+                        value=list(indices.keys())[0],
+                        clearable=False,
+                        id="dropdown_indice",
+                        style={
+                            "display": "inline-block",
+                            "width": "220px",
+                            "vertical-align": "middle",
+                        },
+                    ),
+                ],
+                style={"margin": "10px"},
+            ),
+            html.P(
+                children=[
+                    "Los índices se siguen con ETFs americanos de Fiscal AI pasados"
+                    " a euros. No incluyen los dividendos que reparten."
+                ],
+                style={"margin": "10px", "color": "gray"},
+            ),
+            dcc.Graph(id="figura_comparacion", style={"margin": "10px"}),
+            dcc.Graph(
+                figure=grafico_mensual(rentabilidad_mensual(evolucion)),
+                id="figura_mensual",
+                style={"margin": "10px"},
+            ),
+            dcc.Graph(
+                figure=grafico_drawdown(evolucion),
+                id="figura_drawdown",
+                style={"margin": "10px"},
+            ),
+        ],
+        id="seccion_rentabilidad",
+    )
+
+
+def seccion_operaciones(operaciones: pd.DataFrame, nombres: dict) -> html.Div:
+    options_dropdown_activo = []
+    for isin in nombres.keys():
+        options_dropdown_activo.append({"label": nombres[isin], "value": isin})
+
+    options_dropdown_tipo = []
+    for tipo in ["compra", "venta", "dividendo"]:
+        options_dropdown_tipo.append({"label": tipo.capitalize(), "value": tipo})
+
+    return html.Div(
+        children=[
+            html.H2(
+                children=["Registro de operaciones"],
+                style={"margin": "10px"},
+            ),
+            html.Div(
+                children=[
+                    dcc.Dropdown(
+                        options=options_dropdown_activo,
+                        placeholder="Todos los activos",
+                        id="dropdown_activo",
+                        style={
+                            "display": "inline-block",
+                            "width": "250px",
+                            "margin": "5px 10px 5px 0px",
+                            "vertical-align": "middle",
+                        },
+                    ),
+                    dcc.Dropdown(
+                        options=options_dropdown_tipo,
+                        placeholder="Todos los tipos",
+                        id="dropdown_tipo",
+                        style={
+                            "display": "inline-block",
+                            "width": "200px",
+                            "margin": "5px 10px 5px 0px",
+                            "vertical-align": "middle",
+                        },
+                    ),
+                    dcc.DatePickerRange(
+                        min_date_allowed=operaciones["fecha"].min(),
+                        max_date_allowed=operaciones["fecha"].max(),
+                        start_date_placeholder_text="Desde",
+                        end_date_placeholder_text="Hasta",
+                        display_format="DD/MM/YYYY",
+                        id="fechas_operaciones",
+                        style={
+                            "display": "inline-block",
+                            "width": "320px",
+                            "vertical-align": "middle",
+                        },
+                    ),
+                ],
+                style={"margin": "10px"},
+            ),
+            html.P(id="resumen_operaciones", style={"margin": "10px"}),
+            html.Div(id="tabla_operaciones"),
+        ],
+        id="seccion_operaciones",
+    )
+
+
+def seccion_ficha(posiciones: pd.DataFrame) -> html.Div:
+    options_dropdown_ficha = []
+    for i in range(len(posiciones)):
+        options_dropdown_ficha.append(
+            {"label": posiciones.loc[i, "nombre"], "value": posiciones.loc[i, "isin"]}
+        )
+
+    return html.Div(
+        children=[
+            html.H2(
+                children=["Ficha de activo"],
+                style={"margin": "10px"},
+            ),
+            dcc.Dropdown(
+                options=options_dropdown_ficha,
+                value=posiciones.loc[0, "isin"],
+                clearable=False,
+                id="dropdown_ficha",
+                style={"width": "250px", "margin": "10px"},
+            ),
+            html.P(id="nombre_ficha", style={"margin": "10px", "color": "gray"}),
+            html.Div(id="perfil_ficha", style={"margin": "10px"}),
+            html.Div(id="datos_ficha"),
+            dcc.Graph(id="figura_historico", style={"margin": "10px"}),
+            html.H3(
+                children=["Modelo de volatilidad"],
+                style={"margin": "20px 10px 10px 10px"},
+            ),
+            html.P(
+                children=[
+                    "ElasticNet entrenado con la volatilidad de los últimos 5, 21 y"
+                    " 63 días para predecir la volatilidad del mes siguiente."
+                    " Es una estimación de riesgo, no una recomendación."
+                ],
+                style={"margin": "10px", "color": "gray"},
+            ),
+            html.Div(id="datos_modelo"),
+            dcc.Graph(id="figura_volatilidad", style={"margin": "10px"}),
+            html.H3(
+                children=["Noticias"],
+                style={"margin": "20px 10px 10px 10px"},
+            ),
+            html.Div(id="noticias_ficha"),
+        ],
+        id="seccion_ficha",
+    )
+
+
+def crear_layout() -> html.Div:
+    posiciones = leer_csv("posiciones.csv")
+    evolucion = leer_csv("evolucion.csv")
+    noticias = leer_csv("noticias.csv")
+    codo = leer_csv("codo.csv")
+    grupos = leer_csv("grupos.csv")
+    grupos = grupos.merge(posiciones[["ticker", "nombre"]], on="ticker")
+    operaciones = leer_csv("operaciones_limpias.csv")
+    operaciones["fecha"] = pd.to_datetime(operaciones["fecha"])
+
+    botones = []
+    for i in range(len(secciones)):
+        botones.append(
+            html.Button(
+                children=[secciones[i]],
+                id="boton_" + ids_secciones[i],
+                n_clicks=0,
+                style=estilo_boton,
+            )
+        )
+
+    return html.Div(
+        children=[
+            html.Div(
+                children=[
+                    html.H1(
+                        children=["Hub de Cartera de Inversión"],
+                        id="titulo",
+                        style={"margin": "0px", "font-size": "28px"},
+                    ),
+                    html.P(
+                        children=["Seguimiento de mi cartera de MyInvestor"],
+                        style={
+                            "margin": "5px 0px 0px 0px",
+                            "color": "lightsteelblue",
+                        },
+                    ),
+                ],
+                id="cabecera",
+                style={
+                    "backgroundColor": "midnightblue",
+                    "color": "white",
+                    "padding": "20px",
+                },
+            ),
+            html.Div(
+                children=crear_cinta(posiciones),
+                id="cinta",
+                style={
+                    "backgroundColor": "white",
+                    "padding": "10px 20px",
+                    "overflow-x": "auto",
+                    "white-space": "nowrap",
+                    "border-bottom": "1px solid lightgray",
+                },
+            ),
+            html.Div(
+                children=botones,
+                id="menu",
+                style={
+                    "padding": "10px 20px",
+                    "overflow-x": "auto",
+                    "white-space": "nowrap",
+                },
+            ),
+            seccion_inicio(posiciones, evolucion, noticias),
+            seccion_cartera(posiciones, noticias),
+            seccion_composicion(posiciones, codo, grupos),
+            seccion_rentabilidad(evolucion),
+            seccion_operaciones(operaciones, nombres_activos()),
+            seccion_ficha(posiciones),
+        ],
+        style={
+            "font-family": "Arial",
+            "backgroundColor": "whitesmoke",
+            "min-height": "100vh",
+        },
+    )
+
 
 app = Dash(__name__, title="Hub de Cartera")
 server = app.server
-
-app.layout = html.Div(
-    children=[
-        html.Div(
-            children=[
-                html.H1(
-                    children=["Hub de Cartera de Inversión"],
-                    id="titulo",
-                    style={"margin": "0px", "font-size": "28px"},
-                ),
-                html.P(
-                    children=["Seguimiento de mi cartera de MyInvestor"],
-                    style={"margin": "5px 0px 0px 0px", "color": "lightsteelblue"},
-                ),
-            ],
-            id="cabecera",
-            style={
-                "backgroundColor": "midnightblue",
-                "color": "white",
-                "padding": "20px",
-            },
-        ),
-        html.Div(
-            children=cinta,
-            id="cinta",
-            style={
-                "backgroundColor": "white",
-                "padding": "10px 20px",
-                "overflow-x": "auto",
-                "white-space": "nowrap",
-                "border-bottom": "1px solid lightgray",
-            },
-        ),
-        html.Div(
-            children=botones,
-            id="menu",
-            style={
-                "padding": "10px 20px",
-                "overflow-x": "auto",
-                "white-space": "nowrap",
-            },
-        ),
-        html.Div(
-            children=[
-                html.Div(
-                    children=[
-                        tarjeta("Valor de la cartera", formato(valor_total)),
-                        tarjeta("Capital invertido", formato(invertido_total)),
-                        tarjeta(
-                            "Plusvalía latente",
-                            formato(plusvalia_total),
-                            color_signo(plusvalia_total),
-                        ),
-                        tarjeta(
-                            "Rentabilidad",
-                            formato(plusvalia_total / invertido_total * 100, " %"),
-                            color_signo(plusvalia_total),
-                        ),
-                        tarjeta("Dividendos cobrados", formato(dividendos_total)),
-                    ],
-                    id="fila_tarjetas",
-                ),
-                dcc.Graph(
-                    figure=grafico_evolucion(evolucion),
-                    id="figura_evolucion",
-                    style={"margin": "10px"},
-                ),
-                html.H3(
-                    children=["Últimas noticias de mi cartera"],
-                    style={"margin": "20px 10px 10px 10px"},
-                ),
-                html.Div(children=lista_noticias(noticias, 4), id="noticias_inicio"),
-            ],
-            id="seccion_inicio",
-        ),
-        html.Div(
-            children=[
-                html.H2(
-                    children=["Posiciones de la cartera"],
-                    style={"margin": "10px"},
-                ),
-                tabla(cabeceras_cartera, filas_cartera),
-                dcc.Graph(
-                    figure=grafico_plusvalias(posiciones),
-                    id="figura_plusvalias",
-                    style={"margin": "10px"},
-                ),
-                html.H3(
-                    children=["Noticias de mis empresas"],
-                    style={"margin": "20px 10px 10px 10px"},
-                ),
-                html.Div(children=noticias_cartera, id="noticias_cartera"),
-            ],
-            id="seccion_cartera",
-        ),
-        html.Div(
-            children=[
-                html.H2(
-                    children=["Composición de la cartera"],
-                    style={"margin": "10px"},
-                ),
-                dcc.Graph(
-                    figure=grafico_pesos(posiciones),
-                    id="figura_pesos",
-                    style={"margin": "10px"},
-                ),
-                html.H3(
-                    children=["¿Cómo está repartida mi cartera?"],
-                    style={"margin": "20px 10px 10px 10px"},
-                ),
-                html.Div(
-                    children=[
-                        dcc.Checklist(
-                            options=options_checklist,
-                            value=["clase", "sector", "region"],
-                            labelStyle={
-                                "display": "inline-block",
-                                "font-size": "16px",
-                                "margin-right": "15px",
-                            },
-                            id="checklist_composicion",
-                            style={"display": "inline-block"},
-                        ),
-                        html.Button(
-                            children=["Mostrar"],
-                            id="boton_composicion_mostrar",
-                            n_clicks=0,
-                            style={
-                                "backgroundColor": "steelblue",
-                                "color": "white",
-                                "height": "35px",
-                                "width": "100px",
-                                "margin": "5px 0px",
-                                "border": "none",
-                                "border-radius": "5px",
-                                "cursor": "pointer",
-                            },
-                        ),
-                    ],
-                    style={"margin": "10px"},
-                ),
-                dcc.Graph(
-                    id="pie_charts",
-                    style={"display": "none"},
-                ),
-                html.H3(
-                    children=["¿Está diversificada de verdad?"],
-                    style={"margin": "20px 10px 10px 10px"},
-                ),
-                html.P(
-                    children=[
-                        "K-Means agrupa las posiciones según su rentabilidad y"
-                        " volatilidad de los últimos 5 años. He elegido 3 grupos con"
-                        " el método del codo (silhouette = "
-                        + formato(codo.loc[2, "silhouette"], "")
-                        + "). Los fondos con precio manual no entran porque no"
-                        " tienen precio diario."
-                    ],
-                    style={"margin": "10px", "color": "gray"},
-                ),
-                dcc.Graph(
-                    figure=grafico_grupos(grupos),
-                    id="figura_grupos",
-                    style={"margin": "10px"},
-                ),
-                dcc.Graph(
-                    figure=grafico_codo(codo),
-                    id="figura_codo",
-                    style={"margin": "10px"},
-                ),
-            ],
-            id="seccion_composicion",
-        ),
-        html.Div(
-            children=[
-                html.H2(
-                    children=["Rentabilidad de la cartera"],
-                    style={"margin": "10px"},
-                ),
-                html.Div(
-                    children=[
-                        tarjeta(
-                            "Rentabilidad total",
-                            formato(rentabilidad_total, " %"),
-                            color_signo(rentabilidad_total),
-                        ),
-                        tarjeta(
-                            "Rentabilidad " + anio_actual,
-                            formato(rentabilidad_ytd, " %"),
-                            color_signo(rentabilidad_ytd),
-                        ),
-                        tarjeta("Volatilidad anual", formato(volatilidad, " %")),
-                        tarjeta(
-                            "Máxima caída",
-                            formato(maximo_drawdown, " %"),
-                            "firebrick",
-                        ),
-                    ],
-                ),
-                html.Div(
-                    children=[
-                        html.P(
-                            children=["Comparar con:"],
-                            style={"display": "inline-block", "margin-right": "10px"},
-                        ),
-                        dcc.Dropdown(
-                            options=options_dropdown_indice,
-                            value=list(indices.keys())[0],
-                            clearable=False,
-                            id="dropdown_indice",
-                            style={
-                                "display": "inline-block",
-                                "width": "220px",
-                                "vertical-align": "middle",
-                            },
-                        ),
-                    ],
-                    style={"margin": "10px"},
-                ),
-                html.P(
-                    children=[
-                        "Los índices se siguen con ETFs americanos de Fiscal AI pasados"
-                        " a euros. No incluyen los dividendos que reparten."
-                    ],
-                    style={"margin": "10px", "color": "gray"},
-                ),
-                dcc.Graph(id="figura_comparacion", style={"margin": "10px"}),
-                dcc.Graph(
-                    figure=grafico_mensual(mensual),
-                    id="figura_mensual",
-                    style={"margin": "10px"},
-                ),
-                dcc.Graph(
-                    figure=grafico_drawdown(evolucion),
-                    id="figura_drawdown",
-                    style={"margin": "10px"},
-                ),
-            ],
-            id="seccion_rentabilidad",
-        ),
-        html.Div(
-            children=[
-                html.H2(
-                    children=["Registro de operaciones"],
-                    style={"margin": "10px"},
-                ),
-                html.Div(
-                    children=[
-                        dcc.Dropdown(
-                            options=options_dropdown_activo,
-                            placeholder="Todos los activos",
-                            id="dropdown_activo",
-                            style={
-                                "display": "inline-block",
-                                "width": "250px",
-                                "margin": "5px 10px 5px 0px",
-                                "vertical-align": "middle",
-                            },
-                        ),
-                        dcc.Dropdown(
-                            options=options_dropdown_tipo,
-                            placeholder="Todos los tipos",
-                            id="dropdown_tipo",
-                            style={
-                                "display": "inline-block",
-                                "width": "200px",
-                                "margin": "5px 10px 5px 0px",
-                                "vertical-align": "middle",
-                            },
-                        ),
-                        dcc.DatePickerRange(
-                            min_date_allowed=operaciones["fecha"].min(),
-                            max_date_allowed=operaciones["fecha"].max(),
-                            start_date_placeholder_text="Desde",
-                            end_date_placeholder_text="Hasta",
-                            display_format="DD/MM/YYYY",
-                            id="fechas_operaciones",
-                            style={
-                                "display": "inline-block",
-                                "width": "320px",
-                                "vertical-align": "middle",
-                            },
-                        ),
-                    ],
-                    style={"margin": "10px"},
-                ),
-                html.P(id="resumen_operaciones", style={"margin": "10px"}),
-                html.Div(id="tabla_operaciones"),
-            ],
-            id="seccion_operaciones",
-        ),
-        html.Div(
-            children=[
-                html.H2(
-                    children=["Ficha de activo"],
-                    style={"margin": "10px"},
-                ),
-                dcc.Dropdown(
-                    options=options_dropdown_ficha,
-                    value=posiciones.loc[0, "isin"],
-                    clearable=False,
-                    id="dropdown_ficha",
-                    style={"width": "250px", "margin": "10px"},
-                ),
-                html.P(id="nombre_ficha", style={"margin": "10px", "color": "gray"}),
-                html.Div(id="perfil_ficha", style={"margin": "10px"}),
-                html.Div(id="datos_ficha"),
-                dcc.Graph(id="figura_historico", style={"margin": "10px"}),
-                html.H3(
-                    children=["Modelo de volatilidad"],
-                    style={"margin": "20px 10px 10px 10px"},
-                ),
-                html.P(
-                    children=[
-                        "ElasticNet entrenado con la volatilidad de los últimos 5, 21 y"
-                        " 63 días para predecir la volatilidad del mes siguiente."
-                        " Es una estimación de riesgo, no una recomendación."
-                    ],
-                    style={"margin": "10px", "color": "gray"},
-                ),
-                html.Div(id="datos_modelo"),
-                dcc.Graph(id="figura_volatilidad", style={"margin": "10px"}),
-                html.H3(
-                    children=["Noticias"],
-                    style={"margin": "20px 10px 10px 10px"},
-                ),
-                html.Div(id="noticias_ficha"),
-            ],
-            id="seccion_ficha",
-        ),
-    ],
-    style={
-        "font-family": "Arial",
-        "backgroundColor": "whitesmoke",
-        "min-height": "100vh",
-    },
-)
+app.layout = crear_layout
 
 
 @app.callback(
@@ -729,7 +763,9 @@ def mostrar_seccion(
     Input("fechas_operaciones", "end_date"),
 )
 def filtrar_operaciones(activo, tipo, inicio, fin):
-    df = operaciones.copy()
+    df = leer_csv("operaciones_limpias.csv")
+    df["fecha"] = pd.to_datetime(df["fecha"])
+    nombres = nombres_activos()
     if activo:
         df = df[df["isin"] == activo]
     if tipo:
@@ -770,7 +806,7 @@ def checklist_callback(n_clicks, checklist_value):
     if (checklist_value is None) or (checklist_value == []):
         return (go.Figure(data=[], layout={}), {"display": "none"})
     else:
-        fig = grafico_composicion(posiciones, checklist_value)
+        fig = grafico_composicion(leer_csv("posiciones.csv"), checklist_value)
         return (fig, {"display": "block", "margin": "10px"})
 
 
@@ -779,8 +815,9 @@ def checklist_callback(n_clicks, checklist_value):
     Input("dropdown_indice", "value"),
 )
 def comparar_indice(nombre):
+    precios_indices = leer_csv("indices.csv")
     indice = precios_indices[precios_indices["ticker"] == indices[nombre]]
-    return grafico_comparacion(evolucion, indice, nombre)
+    return grafico_comparacion(leer_csv("evolucion.csv"), indice, nombre)
 
 
 @app.callback(
@@ -791,62 +828,63 @@ def comparar_indice(nombre):
     Input("dropdown_ficha", "value"),
 )
 def actualizar_ficha(isin):
-    if isin:
-        posicion = posiciones[posiciones["isin"] == isin].iloc[0]
-        serie = precios[precios["ticker"] == posicion["ticker"]]
-        ops = operaciones[operaciones["isin"] == isin]
+    posiciones = leer_csv("posiciones.csv")
+    precios = leer_csv("precios.csv")
+    precios["fecha"] = pd.to_datetime(precios["fecha"])
+    operaciones = leer_csv("operaciones_limpias.csv")
+    operaciones["fecha"] = pd.to_datetime(operaciones["fecha"])
 
-        hace_un_anio = serie["fecha"].iloc[-1] - pd.Timedelta(days=365)
-        precio_un_anio = serie[serie["fecha"] >= hace_un_anio]["precio"].iloc[0]
-        rentabilidad_anual = (serie["precio"].iloc[-1] / precio_un_anio - 1) * 100
-        if posicion["manual"]:
-            tarjeta_volatilidad = tarjeta("Volatilidad anual", "Sin datos")
-        else:
-            volatilidad_activo = serie["precio"].pct_change().std() * (252**0.5) * 100
-            tarjeta_volatilidad = tarjeta(
-                "Volatilidad anual", formato(volatilidad_activo, " %")
-            )
+    posicion = posiciones[posiciones["isin"] == isin].iloc[0]
+    serie = precios[precios["ticker"] == posicion["ticker"]]
+    ops = operaciones[operaciones["isin"] == isin]
 
-        datos = [
-            tarjeta("Precio actual", formato(posicion["precio_actual"])),
-            tarjeta(
-                "Variación del día",
-                formato(posicion["variacion_dia"], " %"),
-                color_signo(posicion["variacion_dia"]),
-            ),
-            tarjeta("Títulos", formato(posicion["titulos"], "")),
-            tarjeta("Precio medio", formato(posicion["precio_medio"])),
-            tarjeta("Valor", formato(posicion["valor"])),
-            tarjeta(
-                "Plusvalía",
-                formato(posicion["plusvalia_pct"], " %"),
-                color_signo(posicion["plusvalia_pct"]),
-            ),
-            tarjeta(
-                "Rentabilidad 1 año",
-                formato(rentabilidad_anual, " %"),
-                color_signo(rentabilidad_anual),
-            ),
-            tarjeta_volatilidad,
-            tarjeta("Dividendos cobrados", formato(posicion["dividendos"])),
-        ]
-        nombre = (
-            posicion["activo"]
-            + " | "
-            + posicion["clase"]
-            + " | "
-            + posicion["sector"]
-            + " | "
-            + posicion["region"]
-            + " | ISIN "
-            + isin
-        )
-        fig = grafico_historico(
-            serie, ops, posicion["precio_medio"], posicion["nombre"]
-        )
-        return (fig, {"display": "block", "margin": "10px"}, datos, nombre)
+    hace_un_anio = serie["fecha"].iloc[-1] - pd.Timedelta(days=365)
+    precio_un_anio = serie[serie["fecha"] >= hace_un_anio]["precio"].iloc[0]
+    rentabilidad_anual = (serie["precio"].iloc[-1] / precio_un_anio - 1) * 100
+    if posicion["manual"]:
+        tarjeta_volatilidad = tarjeta("Volatilidad anual", "Sin datos")
     else:
-        return (go.Figure(data=[], layout={}), {"display": "none"}, [], "")
+        volatilidad_activo = serie["precio"].pct_change().std() * (252**0.5) * 100
+        tarjeta_volatilidad = tarjeta(
+            "Volatilidad anual", formato(volatilidad_activo, " %")
+        )
+
+    datos = [
+        tarjeta("Precio actual", formato(posicion["precio_actual"])),
+        tarjeta(
+            "Variación del día",
+            formato(posicion["variacion_dia"], " %"),
+            color_signo(posicion["variacion_dia"]),
+        ),
+        tarjeta("Títulos", formato(posicion["titulos"], "")),
+        tarjeta("Precio medio", formato(posicion["precio_medio"])),
+        tarjeta("Valor", formato(posicion["valor"])),
+        tarjeta(
+            "Plusvalía",
+            formato(posicion["plusvalia_pct"], " %"),
+            color_signo(posicion["plusvalia_pct"]),
+        ),
+        tarjeta(
+            "Rentabilidad 1 año",
+            formato(rentabilidad_anual, " %"),
+            color_signo(rentabilidad_anual),
+        ),
+        tarjeta_volatilidad,
+        tarjeta("Dividendos cobrados", formato(posicion["dividendos"])),
+    ]
+    nombre = (
+        posicion["activo"]
+        + " | "
+        + posicion["clase"]
+        + " | "
+        + posicion["sector"]
+        + " | "
+        + posicion["region"]
+        + " | ISIN "
+        + isin
+    )
+    fig = grafico_historico(serie, ops, posicion["precio_medio"], posicion["nombre"])
+    return (fig, {"display": "block", "margin": "10px"}, datos, nombre)
 
 
 @app.callback(
@@ -856,6 +894,7 @@ def actualizar_ficha(isin):
     Input("dropdown_ficha", "value"),
 )
 def actualizar_modelo(isin):
+    posiciones = leer_csv("posiciones.csv")
     posicion = posiciones[posiciones["isin"] == isin].iloc[0]
     if posicion["manual"]:
         aviso = html.P(
@@ -868,7 +907,9 @@ def actualizar_modelo(isin):
         return (go.Figure(data=[], layout={}), {"display": "none"}, [aviso])
     else:
         ticker = posicion["ticker"]
+        precios = leer_csv("precios.csv")
         serie = precios[precios["ticker"] == ticker]
+        metricas = leer_csv("metricas_modelos.csv")
         resultado = metricas[metricas["ticker"] == ticker].iloc[0]
 
         prediccion = predecir_volatilidad(serie, ticker)
@@ -897,6 +938,9 @@ def actualizar_modelo(isin):
     Input("dropdown_ficha", "value"),
 )
 def actualizar_noticias(isin):
+    posiciones = leer_csv("posiciones.csv")
+    perfiles = leer_csv("perfiles.csv")
+    noticias = leer_csv("noticias.csv")
     perfil = perfiles[perfiles["isin"] == isin]
     if len(perfil) > 0:
         perfil = perfil.iloc[0]
@@ -915,6 +959,13 @@ def actualizar_noticias(isin):
             html.P(children=[texto], style={"color": "gray", "font-size": "14px"}),
         ]
         lista = lista_noticias(noticias[noticias["isin"] == isin], 5)
+        if len(lista) == 0:
+            lista = [
+                html.P(
+                    children=["Fiscal AI no tiene noticias recientes de esta empresa."],
+                    style={"margin": "10px", "color": "gray"},
+                )
+            ]
         return (datos, lista)
     elif posiciones[posiciones["isin"] == isin].iloc[0]["manual"]:
         aviso = html.P(
