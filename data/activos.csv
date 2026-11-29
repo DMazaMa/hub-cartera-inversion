@@ -1,9 +1,11 @@
-isin,ticker,nombre,activo,clase,sector,region
-US4642863926,URTH,iShares MSCI World,iShares MSCI World ETF,ETF,Global diversificado,Global
-US4642872000,IVV,iShares S&P 500,iShares Core S&P 500 ETF,ETF,Global diversificado,EEUU
-ES0110077031,,Arbarin,Arbarin SICAV,Fondo activo,Global flexible,Global
-ES0113900J37,SAN,Santander,Banco Santander,Acción,Financiero,España
-ES0113211835,BBVA,BBVA,Banco Bilbao Vizcaya Argentaria,Acción,Financiero,España
-ES0144580Y14,IBE,Iberdrola,Iberdrola,Acción,Utilities,España
-ES0148396007,ITX,Inditex,Inditex,Acción,Consumo,España
-ES0173516115,REP,Repsol,Repsol,Acción,Energía,España
+isin,ticker,mercado,nombre,activo,clase,sector,region
+US4642863926,URTH,,iShares MSCI World,iShares MSCI World ETF,ETF,Global diversificado,Global
+US4642872000,IVV,,iShares S&P 500,iShares Core S&P 500 ETF,ETF,Global diversificado,EEUU
+ES0110077031,,,Arbarin,Arbarin SICAV,Fondo activo,Global flexible,Global
+ES0157261019,ROVI,BME,ROVI,Laboratorios Farmacéuticos Rovi,Acción,Salud,España
+ES0144580Y14,IBE,BME,Iberdrola,Iberdrola,Acción,Utilities,España
+ES0148396007,ITX,BME,Inditex,Inditex,Acción,Consumo,España
+NL0000334118,ASM,AMS,ASM International,ASM International,Acción,Tecnología,Países Bajos
+US0231351067,AMZN,NASDAQ,Amazon,Amazon.com,Acción,Consumo,EEUU
+US5949181045,MSFT,NASDAQ,Microsoft,Microsoft,Acción,Tecnología,EEUU
+IE00BFY8C754,STE,NYSE,STERIS,STERIS,Acción,Salud,EEUU
