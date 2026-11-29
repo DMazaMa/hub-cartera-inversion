@@ -66,21 +66,40 @@ def validar_operaciones(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame
     return validos, errores
 
 
-def leer_activos() -> pd.DataFrame:
+def leer_activos(validos: pd.DataFrame = None) -> pd.DataFrame:
     activos = normalize_columns(leer_tabla(DATA_DIR / "activos.csv"))
+    if validos is not None:
+        nuevos = validos[~validos["isin"].isin(activos["isin"])]
+        nuevos = nuevos.drop_duplicates(subset=["isin"]).reset_index(drop=True)
+        for i in range(len(nuevos)):
+            activos.loc[len(activos)] = [
+                nuevos.loc[i, "isin"],
+                None,
+                None,
+                nuevos.loc[i, "activo"],
+                nuevos.loc[i, "activo"],
+                "Fondo",
+                "Sin clasificar",
+                "Sin clasificar",
+            ]
+        if len(nuevos) > 0:
+            activos.to_csv(DATA_DIR / "activos.csv", index=False)
     activos["ticker"] = activos["ticker"].fillna(activos["isin"])
     return activos
 
 
-def descargar_precios(ticker: str, clase: str = "ETF") -> pd.DataFrame:
+def descargar_precios(
+    ticker: str, clase: str = "ETF", mercado: str = "BME"
+) -> pd.DataFrame:
     inicio = (pd.Timestamp.today() - pd.DateOffset(years=5)).strftime("%Y-%m-%d")
     if clase == "Acción":
-        url = url_fiscal + "v3/company/stock-prices?ticker={}&exchange=BME"
+        url = url_fiscal + "v3/company/stock-prices?ticker={}&exchange={}".format(
+            ticker, mercado
+        )
     else:
-        url = url_fiscal + "v1/fund/prices?ticker={}"
+        url = url_fiscal + "v1/fund/prices?ticker={}".format(ticker)
     response = requests.get(
-        url.format(ticker)
-        + "&startDate={}&apiKey={}".format(inicio, os.getenv("FISCAL_API_KEY"))
+        url + "&startDate={}&apiKey={}".format(inicio, os.getenv("FISCAL_API_KEY"))
     )
     if response.status_code != 200:
         raise ValueError(f"No se han podido descargar los precios de {ticker}")
@@ -119,7 +138,9 @@ def descargar_precios_cartera(
     for i in range(len(activos)):
         if activos.loc[i, "clase"] in clases_fiscal:
             precios = descargar_precios(
-                activos.loc[i, "ticker"], activos.loc[i, "clase"]
+                activos.loc[i, "ticker"],
+                activos.loc[i, "clase"],
+                activos.loc[i, "mercado"],
             )
             tablas.append(pasar_a_euros(precios, cambio))
     precios = pd.concat(tablas, ignore_index=True)
@@ -171,6 +192,8 @@ def descargar_noticias(ticker: str, exchange: str = "BME") -> pd.DataFrame:
         raise ValueError(f"No se han podido descargar las noticias de {ticker}")
 
     noticias = pd.DataFrame(response.json())
+    if len(noticias) == 0:
+        return pd.DataFrame(columns=["fecha", "titulo", "resumen", "tipo", "url"])
     noticias = noticias[["date", "title", "summary", "eventType", "sourceUrl"]]
     noticias.columns = ["fecha", "titulo", "resumen", "tipo", "url"]
     return noticias
@@ -201,12 +224,14 @@ def descargar_datos_fiscal(activos: pd.DataFrame) -> tuple[pd.DataFrame, pd.Data
     tablas = []
     perfiles = []
     for i in range(len(empresas)):
-        noticias = descargar_noticias(empresas.loc[i, "ticker"])
+        noticias = descargar_noticias(
+            empresas.loc[i, "ticker"], empresas.loc[i, "mercado"]
+        )
         noticias["isin"] = empresas.loc[i, "isin"]
         noticias["nombre"] = empresas.loc[i, "nombre"]
         tablas.append(noticias)
 
-        perfil = descargar_perfil(empresas.loc[i, "ticker"])
+        perfil = descargar_perfil(empresas.loc[i, "ticker"], empresas.loc[i, "mercado"])
         perfil["isin"] = empresas.loc[i, "isin"]
         perfiles.append(perfil)
 
@@ -243,6 +268,8 @@ def calcular_posiciones(
         )
 
         serie = precios[precios["ticker"] == ticker]
+        if len(serie) == 0:
+            continue
         precio_actual = serie["precio"].iloc[-1]
         manual = activos.loc[i, "clase"] not in clases_fiscal
         if manual:
@@ -358,20 +385,24 @@ def rentabilidad_mensual(rentabilidades: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(filas)
 
 
-def actualizar_datos(fichero: str = "operaciones_ejemplo.xlsx") -> None:
+def descargar_datos(activos: pd.DataFrame) -> None:
+    cambio = descargar_cambio()
+    descargar_precios_cartera(activos, cambio)
+    descargar_indices(cambio)
+    descargar_datos_fiscal(activos)
+
+
+def calcular_datos(fichero: str = "operaciones_ejemplo.xlsx") -> None:
     operaciones = leer_tabla(DATA_DIR / fichero)
     validos, errores = validar_operaciones(operaciones)
-    activos = leer_activos()
-    cambio = descargar_cambio()
-    precios = descargar_precios_cartera(activos, cambio)
+    activos = leer_activos(validos)
+    precios = pd.read_csv(DATA_DIR / "precios_fiscal.csv", parse_dates=["fecha"])
     precios = pd.concat(
         [precios, precios_manuales(validos, activos)], ignore_index=True
     )
-    descargar_indices(cambio)
     posiciones = calcular_posiciones(validos, activos, precios)
     evolucion = calcular_evolucion(validos, activos, precios)
     rentabilidades = calcular_rentabilidades(evolucion)
-    descargar_datos_fiscal(activos)
 
     precios.to_csv(DATA_DIR / "precios.csv", index=False)
     validos.to_csv(DATA_DIR / "operaciones_limpias.csv", index=False)
@@ -379,6 +410,15 @@ def actualizar_datos(fichero: str = "operaciones_ejemplo.xlsx") -> None:
     rentabilidades.to_csv(DATA_DIR / "evolucion.csv", index=False)
     print("operaciones válidas:", len(validos), "| errores:", len(errores))
     print("posiciones:", len(posiciones), "| días de evolución:", len(evolucion))
+
+
+def actualizar_datos(fichero: str = "operaciones_ejemplo.xlsx") -> None:
+    validos, errores = validar_operaciones(leer_tabla(DATA_DIR / fichero))
+    try:
+        descargar_datos(leer_activos(validos))
+    except Exception as error:
+        print("No se han podido descargar los datos de Fiscal AI:", error)
+    calcular_datos(fichero)
 
 
 if __name__ == "__main__":
