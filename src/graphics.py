@@ -345,3 +345,36 @@ def grafico_codo(codo: pd.DataFrame) -> go.Figure:
         margin=dict(l=40, r=20, t=60, b=40),
     )
     return fig
+
+
+def grafico_operaciones(operaciones: pd.DataFrame) -> go.Figure:
+    colores = {"compra": "mediumseagreen", "venta": "firebrick", "dividendo": "gold"}
+    maximo = operaciones["importe"].max()
+    fig = go.Figure()
+    for tipo in colores.keys():
+        df = operaciones[operaciones["tipo"] == tipo]
+        tamanos = []
+        for importe in df["importe"]:
+            tamanos.append(8 + 22 * importe / maximo)
+        fig.add_trace(
+            go.Scatter(
+                x=df["fecha"],
+                y=df["nombre"],
+                mode="markers",
+                marker=dict(
+                    color=colores[tipo],
+                    size=tamanos,
+                    line=dict(color="white", width=1),
+                ),
+                text=df["importe"].round(2).astype(str) + " €",
+                name=tipo.capitalize(),
+            )
+        )
+    fig.update_layout(
+        title="Operaciones por fecha, activo y tipo",
+        plot_bgcolor="white",
+        height=450,
+        legend=dict(orientation="h", y=-0.15),
+        margin=dict(l=40, r=20, t=60, b=40),
+    )
+    return fig

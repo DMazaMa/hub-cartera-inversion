@@ -8,6 +8,7 @@ from src.graphics import grafico_comparacion, grafico_composicion
 from src.graphics import grafico_drawdown, grafico_evolucion, grafico_mensual
 from src.graphics import grafico_historico, grafico_pesos, grafico_plusvalias
 from src.graphics import grafico_codo, grafico_grupos, grafico_volatilidad
+from src.graphics import grafico_operaciones
 from src.model import agrupar_activos, entrenar_modelos, predecir_volatilidad
 
 actualizar_datos()
@@ -583,6 +584,7 @@ def seccion_operaciones(operaciones: pd.DataFrame, nombres: dict) -> html.Div:
                 style={"margin": "10px"},
             ),
             html.P(id="resumen_operaciones", style={"margin": "10px"}),
+            dcc.Graph(id="figura_operaciones", style={"margin": "10px"}),
             html.Div(id="tabla_operaciones"),
         ],
         id="seccion_operaciones",
@@ -768,6 +770,7 @@ def mostrar_seccion(n_inicio, n_cartera, n_rentabilidad, n_operaciones, n_ficha)
 @app.callback(
     Output("tabla_operaciones", "children"),
     Output("resumen_operaciones", "children"),
+    Output("figura_operaciones", "figure"),
     Input("dropdown_activo", "value"),
     Input("dropdown_tipo", "value"),
     Input("fechas_operaciones", "start_date"),
@@ -786,6 +789,10 @@ def filtrar_operaciones(activo, tipo, inicio, fin):
     if fin:
         df = df[df["fecha"] <= fin]
     df = df.sort_values("fecha", ascending=False).reset_index(drop=True)
+    nombre = []
+    for isin in df["isin"]:
+        nombre.append(nombres[isin])
+    df["nombre"] = nombre
 
     filas = []
     for i in range(len(df)):
@@ -793,7 +800,7 @@ def filtrar_operaciones(activo, tipo, inicio, fin):
             [
                 df.loc[i, "fecha"].strftime("%d/%m/%Y"),
                 df.loc[i, "tipo"].capitalize(),
-                nombres[df.loc[i, "isin"]],
+                df.loc[i, "nombre"],
                 formato(df.loc[i, "titulos"], ""),
                 formato(df.loc[i, "precio"]),
                 formato(df.loc[i, "comision"]),
@@ -804,7 +811,7 @@ def filtrar_operaciones(activo, tipo, inicio, fin):
     resumen = (
         str(len(df)) + " operaciones | Importe total: " + formato(df["importe"].sum())
     )
-    return tabla(cabeceras, filas), resumen
+    return tabla(cabeceras, filas), resumen, grafico_operaciones(df)
 
 
 @app.callback(
