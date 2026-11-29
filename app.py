@@ -6,8 +6,10 @@ import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
 
 from src.etl import DATA_DIR, actualizar_datos, indices, leer_activos
-from src.etl import calcular_datos, fichero_operaciones, leer_tabla
-from src.etl import rentabilidad_mensual, validar_operaciones
+from src.etl import acumular_operaciones, borrar_datos_privados, calcular_datos
+from src.etl import fichero_operaciones, guardar_precio_manual, leer_tabla
+from src.etl import recuperar_datos_privados, rentabilidad_mensual
+from src.etl import validar_operaciones
 from src.graphics import grafico_comparacion, grafico_composicion
 from src.graphics import grafico_drawdown, grafico_evolucion, grafico_mensual
 from src.graphics import grafico_historico, grafico_pesos, grafico_plusvalias
@@ -15,6 +17,10 @@ from src.graphics import grafico_codo, grafico_grupos, grafico_volatilidad
 from src.graphics import grafico_operaciones
 from src.model import agrupar_activos, entrenar_modelos, predecir_volatilidad
 
+try:
+    recuperar_datos_privados()
+except Exception as error:
+    print("No se han podido recuperar los datos guardados:", error)
 actualizar_datos(fichero_operaciones())
 entrenar_modelos()
 agrupar_activos()
@@ -262,7 +268,8 @@ def seccion_inicio(
                             html.B("Actualizar mi cartera: "),
                             "arrastra aquí el Excel de operaciones o haz clic para"
                             " elegirlo (columnas Fecha, Tipo, ISIN, Activo, Titulos,"
-                            " Precio y Comision).",
+                            " Precio y Comision). Las operaciones nuevas se suman a"
+                            " las que ya tenías.",
                         ],
                         id="subir_extracto",
                         style={
@@ -274,7 +281,7 @@ def seccion_inicio(
                         },
                     ),
                     html.Button(
-                        children=["Volver a la cartera de ejemplo"],
+                        children=["Borrar mis operaciones y volver al ejemplo"],
                         id="boton_ejemplo",
                         n_clicks=0,
                         style={
@@ -1101,11 +1108,10 @@ def actualizar_noticias(isin):
     prevent_initial_call=True,
 )
 def actualizar_cartera(contenido, n_ejemplo, n_precio, nombre_fichero, isin, precio):
-    privado = DATA_DIR / "privado"
-    subido = privado / "operaciones_subidas.xlsx"
     recarga = "/?actualizado=" + str(pd.Timestamp.now().value)
 
     if ctx.triggered_id == "subir_extracto":
+        privado = DATA_DIR / "privado"
         privado.mkdir(exist_ok=True)
         temporal = privado / ("subida" + Path(nombre_fichero).suffix)
         temporal.write_bytes(base64.b64decode(contenido.split(",")[1]))
@@ -1119,26 +1125,30 @@ def actualizar_cartera(contenido, n_ejemplo, n_precio, nombre_fichero, isin, pre
                 " las columnas Fecha, Tipo, ISIN, Activo, Titulos, Precio y Comision.",
                 "",
             )
+        temporal.unlink()
         if len(validos) == 0:
             return (no_update, "El fichero no tiene ninguna operación válida.", "")
-        operaciones.to_excel(subido, index=False)
+        try:
+            acumular_operaciones(operaciones)
+        except Exception:
+            return (
+                no_update,
+                "Las operaciones se han guardado en el servidor, pero no en GitHub.",
+                "",
+            )
         calcular_datos(fichero_operaciones())
         return (recarga, "", "")
     elif ctx.triggered_id == "boton_ejemplo":
-        if subido.exists():
-            subido.unlink()
+        borrar_datos_privados()
         calcular_datos(fichero_operaciones())
         return (recarga, "", "")
     else:
         if (precio is None) or (precio <= 0):
             return (no_update, "", "Escribe un precio mayor que cero.")
-        manuales = leer_csv("precios_manuales.csv")
-        manuales.loc[len(manuales)] = [
-            pd.Timestamp.today().strftime("%Y-%m-%d"),
-            isin,
-            precio,
-        ]
-        manuales.to_csv(DATA_DIR / "precios_manuales.csv", index=False)
+        try:
+            guardar_precio_manual(isin, precio)
+        except Exception:
+            return (no_update, "", "El precio no se ha podido guardar en GitHub.")
         calcular_datos(fichero_operaciones())
         return (recarga, "", "")
 

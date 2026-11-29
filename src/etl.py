@@ -1,3 +1,4 @@
+import base64
 import os
 from pathlib import Path
 
@@ -9,6 +10,8 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 load_dotenv(DATA_DIR.parent / ".env")
 
 url_fiscal = "https://api.fiscal.ai/"
+url_github = "https://api.github.com/repos/{}/contents/{}"
+ficheros_privados = ["operaciones.csv", "precios_manuales.csv"]
 
 clases_fiscal = ["Acción", "ETF"]
 euros_fxe = 92
@@ -159,6 +162,9 @@ def descargar_indices(cambio: pd.DataFrame) -> pd.DataFrame:
 
 def precios_manuales(validos: pd.DataFrame, activos: pd.DataFrame) -> pd.DataFrame:
     manuales = pd.read_csv(DATA_DIR / "precios_manuales.csv")
+    privados = DATA_DIR / "privado" / "precios_manuales.csv"
+    if privados.exists():
+        manuales = pd.concat([manuales, pd.read_csv(privados)], ignore_index=True)
     manuales["fecha"] = pd.to_datetime(manuales["fecha"])
     tablas = []
     for i in range(len(activos)):
@@ -385,9 +391,104 @@ def rentabilidad_mensual(rentabilidades: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(filas)
 
 
+def hay_github() -> bool:
+    return (os.getenv("GITHUB_TOKEN") is not None) and (
+        os.getenv("GITHUB_REPO_DATOS") is not None
+    )
+
+
+def cabeceras_github() -> dict:
+    return {"Authorization": "Bearer " + str(os.getenv("GITHUB_TOKEN"))}
+
+
+def bajar_de_github(nombre: str) -> None:
+    if not hay_github():
+        return
+    response = requests.get(
+        url_github.format(os.getenv("GITHUB_REPO_DATOS"), nombre),
+        headers=cabeceras_github(),
+    )
+    if response.status_code == 200:
+        (DATA_DIR / "privado").mkdir(exist_ok=True)
+        contenido = base64.b64decode(response.json()["content"])
+        (DATA_DIR / "privado" / nombre).write_bytes(contenido)
+
+
+def subir_a_github(nombre: str) -> None:
+    if not hay_github():
+        return
+    url = url_github.format(os.getenv("GITHUB_REPO_DATOS"), nombre)
+    contenido = (DATA_DIR / "privado" / nombre).read_bytes()
+    datos = {
+        "message": "Actualizar " + nombre,
+        "content": base64.b64encode(contenido).decode(),
+    }
+    response = requests.get(url, headers=cabeceras_github())
+    if response.status_code == 200:
+        datos["sha"] = response.json()["sha"]
+    response = requests.put(url, headers=cabeceras_github(), json=datos)
+    if response.status_code not in [200, 201]:
+        raise ValueError(f"No se ha podido guardar {nombre} en GitHub")
+
+
+def borrar_de_github(nombre: str) -> None:
+    if not hay_github():
+        return
+    url = url_github.format(os.getenv("GITHUB_REPO_DATOS"), nombre)
+    response = requests.get(url, headers=cabeceras_github())
+    if response.status_code == 200:
+        datos = {"message": "Borrar " + nombre, "sha": response.json()["sha"]}
+        requests.delete(url, headers=cabeceras_github(), json=datos)
+
+
+def recuperar_datos_privados() -> None:
+    for nombre in ficheros_privados:
+        bajar_de_github(nombre)
+
+
+def acumular_operaciones(nuevas: pd.DataFrame) -> int:
+    validos, errores = validar_operaciones(nuevas)
+    fichero = DATA_DIR / "privado" / "operaciones.csv"
+    if fichero.exists():
+        anteriores, errores = validar_operaciones(pd.read_csv(fichero))
+        validos = pd.concat([anteriores, validos], ignore_index=True)
+    validos = validos.drop_duplicates(
+        subset=["fecha", "tipo", "isin", "titulos", "precio"]
+    )
+    validos = validos.sort_values("fecha").reset_index(drop=True)
+    (DATA_DIR / "privado").mkdir(exist_ok=True)
+    validos.to_csv(fichero, index=False)
+    subir_a_github("operaciones.csv")
+    return len(validos)
+
+
+def guardar_precio_manual(isin: str, precio: float) -> None:
+    fichero = DATA_DIR / "privado" / "precios_manuales.csv"
+    if fichero.exists():
+        manuales = pd.read_csv(fichero)
+    else:
+        manuales = pd.DataFrame(columns=["fecha", "isin", "precio"])
+    manuales.loc[len(manuales)] = [
+        pd.Timestamp.today().strftime("%Y-%m-%d"),
+        isin,
+        precio,
+    ]
+    (DATA_DIR / "privado").mkdir(exist_ok=True)
+    manuales.to_csv(fichero, index=False)
+    subir_a_github("precios_manuales.csv")
+
+
+def borrar_datos_privados() -> None:
+    for nombre in ficheros_privados:
+        fichero = DATA_DIR / "privado" / nombre
+        if fichero.exists():
+            fichero.unlink()
+        borrar_de_github(nombre)
+
+
 def fichero_operaciones() -> str:
-    if (DATA_DIR / "privado" / "operaciones_subidas.xlsx").exists():
-        return "privado/operaciones_subidas.xlsx"
+    if (DATA_DIR / "privado" / "operaciones.csv").exists():
+        return "privado/operaciones.csv"
     return "operaciones_ejemplo.xlsx"
 
 
