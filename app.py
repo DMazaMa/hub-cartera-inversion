@@ -8,7 +8,8 @@ from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
 from src.etl import DATA_DIR, actualizar_datos, indices, leer_activos
 from src.etl import acumular_operaciones, borrar_datos_privados, calcular_datos
 from src.etl import fichero_operaciones, guardar_precio_manual, leer_tabla
-from src.etl import recuperar_datos_privados, rentabilidad_mensual
+from src.etl import recuperar_datos_privados, rentabilidad_desde
+from src.etl import rentabilidad_mensual
 from src.etl import validar_operaciones
 from src.graphics import grafico_comparacion, grafico_composicion
 from src.graphics import grafico_drawdown, grafico_evolucion, grafico_mensual
@@ -108,6 +109,29 @@ def tarjeta(titulo: str, valor: str, color: str = "black") -> html.Div:
             "box-shadow": "0px 1px 4px lightgray",
         },
     )
+
+
+def tarjeta_porcentaje(titulo: str, valor: float) -> html.Div:
+    return tarjeta(titulo, formato(valor, " %"), color_signo(valor))
+
+
+def porcentaje_coloreado(valor: float) -> html.Span:
+    return html.Span(formato(valor, " %"), style={"color": color_signo(valor)})
+
+
+def rentabilidades_cartera(evolucion: pd.DataFrame) -> list:
+    ultima = pd.to_datetime(evolucion["fecha"].iloc[-1])
+    return [
+        tarjeta_porcentaje("Hoy", evolucion["rendimiento"].iloc[-1] * 100),
+        tarjeta_porcentaje(
+            "Últimos 12 meses",
+            rentabilidad_desde(evolucion, ultima - pd.Timedelta(days=365)),
+        ),
+        tarjeta_porcentaje(
+            "En " + str(ultima.year),
+            rentabilidad_desde(evolucion, pd.Timestamp(ultima.year, 1, 1)),
+        ),
+    ]
 
 
 estilo_celda = {
@@ -336,6 +360,7 @@ def seccion_inicio(
 
 def seccion_cartera(
     posiciones: pd.DataFrame,
+    evolucion: pd.DataFrame,
     noticias: pd.DataFrame,
     codo: pd.DataFrame,
     grupos: pd.DataFrame,
@@ -343,9 +368,16 @@ def seccion_cartera(
     filas_cartera = []
     for i in range(len(posiciones)):
         plusvalia = posiciones.loc[i, "plusvalia"]
+        if posiciones.loc[i, "manual"]:
+            hoy = "-"
+        else:
+            hoy = porcentaje_coloreado(posiciones.loc[i, "variacion_dia"])
         filas_cartera.append(
             [
                 nombre_posicion(posiciones.loc[i]),
+                hoy,
+                porcentaje_coloreado(posiciones.loc[i, "variacion_12m"]),
+                porcentaje_coloreado(posiciones.loc[i, "variacion_ytd"]),
                 formato(posiciones.loc[i, "titulos"], ""),
                 formato(posiciones.loc[i, "precio_medio"]),
                 formato(posiciones.loc[i, "precio_actual"]),
@@ -360,6 +392,9 @@ def seccion_cartera(
         )
     cabeceras_cartera = [
         "Activo",
+        "Hoy",
+        "12 meses",
+        "Este año",
         "Títulos",
         "Precio medio",
         "Precio actual",
@@ -393,6 +428,7 @@ def seccion_cartera(
                 children=["Posiciones de la cartera"],
                 style={"margin": "10px"},
             ),
+            html.Div(children=rentabilidades_cartera(evolucion)),
             tabla(cabeceras_cartera, filas_cartera),
             dcc.Graph(
                 figure=grafico_plusvalias(posiciones),
@@ -504,10 +540,9 @@ def seccion_rentabilidad(evolucion: pd.DataFrame) -> html.Div:
     volatilidad = evolucion["rendimiento"].std() * (252**0.5) * 100
     maximo_drawdown = evolucion["drawdown"].min()
     anio_actual = evolucion["fecha"].iloc[-1][:4]
-    acumulado = 1
-    for r in evolucion[evolucion["fecha"] >= anio_actual + "-01-01"]["rendimiento"]:
-        acumulado = acumulado * (1 + r)
-    rentabilidad_ytd = (acumulado - 1) * 100
+    rentabilidad_ytd = rentabilidad_desde(
+        evolucion, pd.Timestamp(int(anio_actual), 1, 1)
+    )
 
     options_dropdown_indice = []
     for nombre in indices.keys():
@@ -791,7 +826,7 @@ def crear_layout() -> html.Div:
                 },
             ),
             seccion_inicio(posiciones, evolucion, noticias),
-            seccion_cartera(posiciones, noticias, codo, grupos),
+            seccion_cartera(posiciones, evolucion, noticias, codo, grupos),
             seccion_rentabilidad(evolucion),
             seccion_operaciones(operaciones, nombres_activos()),
             seccion_ficha(posiciones),
@@ -942,12 +977,12 @@ def actualizar_ficha(isin):
     serie = precios[precios["ticker"] == posicion["ticker"]]
     ops = operaciones[operaciones["isin"] == isin]
 
-    hace_un_anio = serie["fecha"].iloc[-1] - pd.Timedelta(days=365)
-    precio_un_anio = serie[serie["fecha"] >= hace_un_anio]["precio"].iloc[0]
-    rentabilidad_anual = (serie["precio"].iloc[-1] / precio_un_anio - 1) * 100
+    anio_actual = str(serie["fecha"].iloc[-1].year)
     if posicion["manual"]:
+        tarjeta_hoy = tarjeta("Hoy", "Sin datos")
         tarjeta_volatilidad = tarjeta("Volatilidad anual", "Sin datos")
     else:
+        tarjeta_hoy = tarjeta_porcentaje("Hoy", posicion["variacion_dia"])
         volatilidad_activo = serie["precio"].pct_change().std() * (252**0.5) * 100
         tarjeta_volatilidad = tarjeta(
             "Volatilidad anual", formato(volatilidad_activo, " %")
@@ -955,11 +990,9 @@ def actualizar_ficha(isin):
 
     datos = [
         tarjeta("Precio actual", formato(posicion["precio_actual"])),
-        tarjeta(
-            "Variación del día",
-            formato(posicion["variacion_dia"], " %"),
-            color_signo(posicion["variacion_dia"]),
-        ),
+        tarjeta_hoy,
+        tarjeta_porcentaje("Últimos 12 meses", posicion["variacion_12m"]),
+        tarjeta_porcentaje("En " + anio_actual, posicion["variacion_ytd"]),
         tarjeta("Títulos", formato(posicion["titulos"], "")),
         tarjeta("Precio medio", formato(posicion["precio_medio"])),
         tarjeta("Valor", formato(posicion["valor"])),
@@ -967,11 +1000,6 @@ def actualizar_ficha(isin):
             "Plusvalía",
             formato(posicion["plusvalia_pct"], " %"),
             color_signo(posicion["plusvalia_pct"]),
-        ),
-        tarjeta(
-            "Rentabilidad 1 año",
-            formato(rentabilidad_anual, " %"),
-            color_signo(rentabilidad_anual),
         ),
         tarjeta_volatilidad,
         tarjeta("Dividendos cobrados", formato(posicion["dividendos"])),

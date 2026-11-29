@@ -249,6 +249,15 @@ def descargar_datos_fiscal(activos: pd.DataFrame) -> tuple[pd.DataFrame, pd.Data
     return noticias, perfiles
 
 
+def variacion_desde(serie: pd.DataFrame, fecha: pd.Timestamp) -> float:
+    anteriores = serie[serie["fecha"] <= fecha]
+    if len(anteriores) == 0:
+        base = serie["precio"].iloc[0]
+    else:
+        base = anteriores["precio"].iloc[-1]
+    return (serie["precio"].iloc[-1] / base - 1) * 100
+
+
 def calcular_posiciones(
     validos: pd.DataFrame, activos: pd.DataFrame, precios: pd.DataFrame
 ) -> pd.DataFrame:
@@ -282,6 +291,11 @@ def calcular_posiciones(
             variacion_dia = 0
         else:
             variacion_dia = (precio_actual / serie["precio"].iloc[-2] - 1) * 100
+        ultima = serie["fecha"].iloc[-1]
+        variacion_12m = variacion_desde(serie, ultima - pd.Timedelta(days=365))
+        variacion_ytd = variacion_desde(
+            serie, pd.Timestamp(ultima.year, 1, 1) - pd.Timedelta(days=1)
+        )
 
         filas.append(
             {
@@ -296,6 +310,8 @@ def calcular_posiciones(
                 "precio_medio": precio_medio,
                 "precio_actual": precio_actual,
                 "variacion_dia": variacion_dia,
+                "variacion_12m": variacion_12m,
+                "variacion_ytd": variacion_ytd,
                 "manual": manual,
                 "invertido": titulos * precio_medio,
                 "valor": titulos * precio_actual,
@@ -376,6 +392,14 @@ def calcular_rentabilidades(evolucion: pd.DataFrame) -> pd.DataFrame:
     df["rentabilidad"] = rentabilidad
     df["drawdown"] = drawdown
     return df
+
+
+def rentabilidad_desde(rentabilidades: pd.DataFrame, fecha: pd.Timestamp) -> float:
+    df = rentabilidades[pd.to_datetime(rentabilidades["fecha"]) > fecha]
+    acumulado = 1
+    for r in df["rendimiento"]:
+        acumulado = acumulado * (1 + r)
+    return (acumulado - 1) * 100
 
 
 def rentabilidad_mensual(rentabilidades: pd.DataFrame) -> pd.DataFrame:
