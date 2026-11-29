@@ -3,7 +3,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans
+from sklearn.cluster import AgglomerativeClustering
 from sklearn.linear_model import ElasticNet
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.metrics import silhouette_score
@@ -97,48 +97,52 @@ def variables_activos(precios: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(filas)
 
 
-def agrupar_activos(fichero: str = "precios.csv", n_clusters: int = 3) -> pd.DataFrame:
-    precios = pd.read_csv(DATA_DIR / fichero)
-    precios = precios[precios["ticker"].isin(tickers_diarios())]
-    df = variables_activos(precios)
-    X = df[["rentabilidad", "volatilidad"]].to_numpy()
+def correlaciones_activos(precios: pd.DataFrame) -> pd.DataFrame:
+    tabla = precios.pivot(index="fecha", columns="ticker", values="precio").ffill()
+    semanal = tabla.resample("W-FRI").last()
+    return semanal.pct_change().dropna().corr()
 
-    K = range(1, len(df))
-    distortions = []
+
+def agrupar_activos(fichero: str = "precios.csv") -> pd.DataFrame:
+    precios = pd.read_csv(DATA_DIR / fichero, parse_dates=["fecha"])
+    precios = precios[precios["ticker"].isin(tickers_diarios())]
+    correlaciones = correlaciones_activos(precios)
+    distancias = 1 - correlaciones
+
+    K = range(2, 6)
     silhouettes = []
     for k in K:
-        model = KMeans(n_clusters=k, random_state=123, n_init=10)
-        model.fit(X)
-        distortions.append(model.inertia_)
-        if k > 1:
-            silhouettes.append(silhouette_score(X, model.predict(X)))
-        else:
-            silhouettes.append(0)
+        model = AgglomerativeClustering(
+            n_clusters=k, metric="precomputed", linkage="average"
+        )
+        etiquetas = model.fit_predict(distancias)
+        silhouettes.append(
+            silhouette_score(distancias, etiquetas, metric="precomputed")
+        )
+    n_grupos = list(K)[silhouettes.index(max(silhouettes))]
 
-    kmeans = KMeans(n_clusters=n_clusters, random_state=123, n_init=10)
-    kmeans.fit(X)
-    df["grupo"] = kmeans.predict(X)
-    print("silhouette:", round(silhouette_score(X, df["grupo"]), 4))
+    model = AgglomerativeClustering(
+        n_clusters=n_grupos, metric="precomputed", linkage="average"
+    )
+    etiquetas = model.fit_predict(distancias)
+    print("grupos:", n_grupos, "| silhouette:", round(max(silhouettes), 4))
 
-    medias = df.groupby("grupo", as_index=False)["volatilidad"].mean()
-    medias = medias.sort_values("volatilidad").reset_index(drop=True)
-    nombres_perfil = ["Riesgo bajo", "Riesgo medio", "Riesgo alto"]
-    perfiles = {}
-    for i in range(len(medias)):
-        perfiles[medias.loc[i, "grupo"]] = nombres_perfil[i]
-    perfil = []
-    for grupo in df["grupo"]:
-        perfil.append(perfiles[grupo])
-    df["perfil"] = perfil
+    grupo_ticker = {}
+    for i in range(len(correlaciones.columns)):
+        grupo_ticker[correlaciones.columns[i]] = "Grupo " + str(etiquetas[i] + 1)
+    df = variables_activos(precios)
+    grupo = []
+    for ticker in df["ticker"]:
+        grupo.append(grupo_ticker[ticker])
+    df["grupo"] = grupo
 
-    codo = pd.DataFrame()
-    codo["k"] = list(K)
-    codo["distortion"] = distortions
-    codo["silhouette"] = silhouettes
+    silhouette = pd.DataFrame()
+    silhouette["k"] = list(K)
+    silhouette["silhouette"] = silhouettes
 
-    joblib.dump(kmeans, MODELS_DIR / "kmeans.joblib")
     df.to_csv(DATA_DIR / "grupos.csv", index=False)
-    codo.to_csv(DATA_DIR / "codo.csv", index=False)
+    correlaciones.to_csv(DATA_DIR / "correlaciones.csv")
+    silhouette.to_csv(DATA_DIR / "silhouette.csv", index=False)
     return df
 
 

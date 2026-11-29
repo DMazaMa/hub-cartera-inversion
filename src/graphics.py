@@ -295,14 +295,10 @@ def grafico_volatilidad(prediccion: pd.DataFrame, nombre: str) -> go.Figure:
 
 
 def grafico_grupos(grupos: pd.DataFrame) -> go.Figure:
-    colores = {
-        "Riesgo bajo": "mediumseagreen",
-        "Riesgo medio": "darkorange",
-        "Riesgo alto": "firebrick",
-    }
     fig = go.Figure()
-    for perfil in colores.keys():
-        df = grupos[grupos["perfil"] == perfil]
+    nombres_grupos = sorted(grupos["grupo"].unique())
+    for i in range(len(nombres_grupos)):
+        df = grupos[grupos["grupo"] == nombres_grupos[i]]
         fig.add_trace(
             go.Scatter(
                 x=df["volatilidad"],
@@ -310,12 +306,12 @@ def grafico_grupos(grupos: pd.DataFrame) -> go.Figure:
                 mode="markers+text",
                 text=df["nombre"],
                 textposition="top center",
-                marker=dict(color=colores[perfil], size=14),
-                name=perfil,
+                marker=dict(color=colores_pie[i], size=14),
+                name=nombres_grupos[i],
             )
         )
     fig.update_layout(
-        title="Grupos de riesgo de las posiciones (K-Means)",
+        title="Rentabilidad y riesgo de cada grupo",
         xaxis_title="Volatilidad anual (%)",
         yaxis_title="Rentabilidad anual media (%)",
         plot_bgcolor="white",
@@ -325,22 +321,51 @@ def grafico_grupos(grupos: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def grafico_codo(codo: pd.DataFrame) -> go.Figure:
+def grafico_correlaciones(
+    correlaciones: pd.DataFrame, grupos: pd.DataFrame
+) -> go.Figure:
+    df = grupos.sort_values("grupo")
+    orden = df["ticker"].tolist()
+    nombres = df["nombre"].tolist()
+    matriz = correlaciones.loc[orden, orden]
+    fig = go.Figure()
+    fig.add_trace(
+        go.Heatmap(
+            z=matriz.values,
+            x=nombres,
+            y=nombres,
+            zmin=-1,
+            zmax=1,
+            colorscale="RdBu",
+            reversescale=True,
+            text=matriz.round(2).values,
+            texttemplate="%{text}",
+        )
+    )
+    fig.update_layout(
+        title="Correlación de las rentabilidades semanales",
+        height=500,
+        margin=dict(l=40, r=20, t=60, b=40),
+    )
+    return fig
+
+
+def grafico_silhouette(silhouette: pd.DataFrame) -> go.Figure:
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
-            x=codo["k"],
-            y=codo["distortion"],
+            x=silhouette["k"],
+            y=silhouette["silhouette"],
             mode="lines+markers",
             line=dict(color="steelblue"),
             marker=dict(symbol="x", size=10),
         )
     )
     fig.update_layout(
-        title="Método del codo: búsqueda de k",
+        title="Silhouette según el número de grupos",
         xaxis_title="k",
         xaxis=dict(dtick=1),
-        yaxis_title="Inercia (distortion)",
+        yaxis_title="Silhouette",
         plot_bgcolor="white",
         margin=dict(l=40, r=20, t=60, b=40),
     )

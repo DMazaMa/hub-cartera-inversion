@@ -14,7 +14,8 @@ from src.etl import validar_operaciones
 from src.graphics import grafico_comparacion, grafico_composicion
 from src.graphics import grafico_drawdown, grafico_evolucion, grafico_mensual
 from src.graphics import grafico_historico, grafico_pesos, grafico_plusvalias
-from src.graphics import grafico_codo, grafico_grupos, grafico_volatilidad
+from src.graphics import grafico_correlaciones, grafico_grupos
+from src.graphics import grafico_silhouette, grafico_volatilidad
 from src.graphics import grafico_operaciones
 from src.model import agrupar_activos, entrenar_modelos, predecir_volatilidad
 
@@ -362,8 +363,9 @@ def seccion_cartera(
     posiciones: pd.DataFrame,
     evolucion: pd.DataFrame,
     noticias: pd.DataFrame,
-    codo: pd.DataFrame,
     grupos: pd.DataFrame,
+    correlaciones: pd.DataFrame,
+    silhouette: pd.DataFrame,
 ) -> html.Div:
     filas_cartera = []
     for i in range(len(posiciones)):
@@ -404,6 +406,24 @@ def seccion_cartera(
         "Peso",
     ]
 
+    lista_grupos = []
+    for grupo in sorted(grupos["grupo"].unique()):
+        df = grupos[grupos["grupo"] == grupo]
+        tickers = df["ticker"].tolist()
+        suma = 0
+        pares = 0
+        for i in range(len(tickers)):
+            for j in range(i + 1, len(tickers)):
+                suma = suma + correlaciones.loc[tickers[i], tickers[j]]
+                pares = pares + 1
+        if pares > 0:
+            texto = " (correlación media " + formato(suma / pares, "") + ")"
+        else:
+            texto = ""
+        lista_grupos.append(
+            html.Li(children=[html.B(grupo + ": "), ", ".join(df["nombre"]) + texto])
+        )
+
     noticias_cartera = []
     for i in range(len(posiciones)):
         df = noticias[noticias["isin"] == posiciones.loc[i, "isin"]]
@@ -441,14 +461,22 @@ def seccion_cartera(
             ),
             html.P(
                 children=[
-                    "K-Means agrupa las posiciones según su rentabilidad y"
-                    " volatilidad de los últimos 5 años. He elegido 3 grupos con"
-                    " el método del codo (silhouette = "
-                    + formato(codo.loc[2, "silhouette"], "")
-                    + "). Los fondos con precio manual no entran porque no"
-                    " tienen precio diario."
+                    "Agrupo las posiciones según lo que se mueven juntas: clustering"
+                    " jerárquico sobre la correlación de sus rentabilidades semanales"
+                    " de los últimos 5 años. Los activos de un mismo grupo suben y"
+                    " bajan a la vez, así que entre ellos diversifican poco. El número"
+                    " de grupos lo elijo con el silhouette (= "
+                    + formato(silhouette["silhouette"].max(), "")
+                    + "). Los fondos con precio manual no entran porque no tienen"
+                    " precio diario."
                 ],
                 style={"margin": "10px", "color": "gray"},
+            ),
+            html.Ul(children=lista_grupos, style={"margin": "10px"}),
+            dcc.Graph(
+                figure=grafico_correlaciones(correlaciones, grupos),
+                id="figura_correlaciones",
+                style={"margin": "10px"},
             ),
             dcc.Graph(
                 figure=grafico_grupos(grupos),
@@ -456,8 +484,8 @@ def seccion_cartera(
                 style={"margin": "10px"},
             ),
             dcc.Graph(
-                figure=grafico_codo(codo),
-                id="figura_codo",
+                figure=grafico_silhouette(silhouette),
+                id="figura_silhouette",
                 style={"margin": "10px"},
             ),
             html.H3(
@@ -763,7 +791,8 @@ def crear_layout() -> html.Div:
     posiciones = leer_csv("posiciones.csv")
     evolucion = leer_csv("evolucion.csv")
     noticias = leer_csv("noticias.csv")
-    codo = leer_csv("codo.csv")
+    silhouette = leer_csv("silhouette.csv")
+    correlaciones = pd.read_csv(DATA_DIR / "correlaciones.csv", index_col=0)
     grupos = leer_csv("grupos.csv")
     grupos = grupos.merge(posiciones[["ticker", "nombre"]], on="ticker")
     operaciones = leer_csv("operaciones_limpias.csv")
@@ -826,7 +855,9 @@ def crear_layout() -> html.Div:
                 },
             ),
             seccion_inicio(posiciones, evolucion, noticias),
-            seccion_cartera(posiciones, evolucion, noticias, codo, grupos),
+            seccion_cartera(
+                posiciones, evolucion, noticias, grupos, correlaciones, silhouette
+            ),
             seccion_rentabilidad(evolucion),
             seccion_operaciones(operaciones, nombres_activos()),
             seccion_ficha(posiciones),
