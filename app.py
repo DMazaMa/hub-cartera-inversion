@@ -82,42 +82,47 @@ def formato(numero: float, simbolo: str = " €") -> str:
     return texto + simbolo
 
 
-def color_signo(numero: float) -> str:
+def clase_signo(numero: float) -> str:
     if numero >= 0:
-        return "mediumseagreen"
-    return "firebrick"
+        return "positivo"
+    return "negativo"
 
 
-def tarjeta(titulo: str, valor: str, color: str = "black") -> html.Div:
+def titular(antetitulo: str, titulo: str, cursiva: str, texto: str = "") -> html.Div:
+    hijos = [
+        html.P(children=[antetitulo], className="antetitulo"),
+        html.H2(children=[titulo + " ", html.Span(cursiva, className="serif")]),
+    ]
+    if texto != "":
+        hijos.append(html.P(children=[texto], className="entradilla"))
+    return html.Div(children=hijos, className="titular")
+
+
+def grafica(figura, id: str) -> dcc.Graph:
+    return dcc.Graph(
+        figure=figura,
+        id=id,
+        className="grafica",
+        config={"displayModeBar": False},
+    )
+
+
+def tarjeta(titulo: str, valor: str, clase: str = "") -> html.Div:
     return html.Div(
         children=[
-            html.P(
-                children=[titulo],
-                style={"margin": "0px", "color": "gray", "font-size": "14px"},
-            ),
-            html.H3(
-                children=[valor],
-                style={"margin": "5px 0px 0px 0px", "color": color},
-            ),
+            html.P(children=[titulo]),
+            html.H3(children=[valor], className=clase),
         ],
-        style={
-            "display": "inline-block",
-            "width": "140px",
-            "padding": "12px",
-            "margin": "6px",
-            "backgroundColor": "white",
-            "border-radius": "8px",
-            "box-shadow": "0px 1px 4px lightgray",
-        },
+        className="metrica",
     )
 
 
 def tarjeta_porcentaje(titulo: str, valor: float) -> html.Div:
-    return tarjeta(titulo, formato(valor, " %"), color_signo(valor))
+    return tarjeta(titulo, formato(valor, " %"), clase_signo(valor))
 
 
 def porcentaje_coloreado(valor: float) -> html.Span:
-    return html.Span(formato(valor, " %"), style={"color": color_signo(valor)})
+    return html.Span(formato(valor, " %"), className=clase_signo(valor))
 
 
 def rentabilidades_cartera(evolucion: pd.DataFrame) -> list:
@@ -135,30 +140,6 @@ def rentabilidades_cartera(evolucion: pd.DataFrame) -> list:
     ]
 
 
-estilo_celda = {
-    "padding": "8px 12px",
-    "border-bottom": "1px solid gainsboro",
-    "text-align": "right",
-    "white-space": "nowrap",
-}
-estilo_cabecera = {
-    "padding": "8px 12px",
-    "backgroundColor": "midnightblue",
-    "color": "white",
-    "text-align": "right",
-    "white-space": "nowrap",
-}
-estilo_boton = {
-    "height": "40px",
-    "padding": "0px 20px",
-    "margin-right": "10px",
-    "border": "1px solid steelblue",
-    "border-radius": "20px",
-    "font-size": "15px",
-    "cursor": "pointer",
-}
-
-
 def noticia(fila: pd.Series) -> html.Div:
     tipo = fila["tipo"]
     if tipo in tipos_noticia.keys():
@@ -166,31 +147,13 @@ def noticia(fila: pd.Series) -> html.Div:
     return html.Div(
         children=[
             html.P(
-                children=[fila["fecha"] + " | " + fila["nombre"] + " | " + tipo],
-                style={"margin": "0px", "color": "gray", "font-size": "13px"},
+                children=[fila["fecha"] + " · " + fila["nombre"] + " · " + tipo],
+                className="noticia-meta",
             ),
-            html.A(
-                children=[fila["titulo"]],
-                href=fila["url"],
-                target="_blank",
-                style={
-                    "color": "midnightblue",
-                    "font-weight": "bold",
-                    "text-decoration": "none",
-                },
-            ),
-            html.P(
-                children=[fila["resumen"]],
-                style={"margin": "5px 0px 0px 0px", "font-size": "14px"},
-            ),
+            html.A(children=[fila["titulo"]], href=fila["url"], target="_blank"),
+            html.P(children=[fila["resumen"]], className="noticia-resumen"),
         ],
-        style={
-            "backgroundColor": "white",
-            "padding": "12px",
-            "margin": "10px",
-            "border-radius": "8px",
-            "box-shadow": "0px 1px 4px lightgray",
-        },
+        className="noticia",
     )
 
 
@@ -202,39 +165,20 @@ def lista_noticias(df: pd.DataFrame, n: int) -> list:
 
 
 def tabla(cabeceras: list, filas: list) -> html.Div:
-    primera_cabecera = estilo_cabecera.copy()
-    primera_cabecera["text-align"] = "left"
-    primera_celda = estilo_celda.copy()
-    primera_celda["text-align"] = "left"
-
     cabecera = []
-    for j in range(len(cabeceras)):
-        if j == 0:
-            cabecera.append(html.Th(children=[cabeceras[j]], style=primera_cabecera))
-        else:
-            cabecera.append(html.Th(children=[cabeceras[j]], style=estilo_cabecera))
+    for texto in cabeceras:
+        cabecera.append(html.Th(children=[texto]))
     cuerpo = []
     for fila in filas:
         celdas = []
-        for j in range(len(fila)):
-            if j == 0:
-                celdas.append(html.Td(children=[fila[j]], style=primera_celda))
-            else:
-                celdas.append(html.Td(children=[fila[j]], style=estilo_celda))
+        for valor in fila:
+            celdas.append(html.Td(children=[valor]))
         cuerpo.append(html.Tr(children=celdas))
     return html.Div(
         children=[
-            html.Table(
-                children=[html.Thead(html.Tr(cabecera)), html.Tbody(cuerpo)],
-                style={
-                    "border-collapse": "collapse",
-                    "width": "100%",
-                    "backgroundColor": "white",
-                    "font-size": "14px",
-                },
-            )
+            html.Table(children=[html.Thead(html.Tr(cabecera)), html.Tbody(cuerpo)])
         ],
-        style={"overflow-x": "auto", "margin": "10px"},
+        className="tabla",
     )
 
 
@@ -243,10 +187,7 @@ def nombre_posicion(posicion: pd.Series) -> html.Span:
         return html.Span(
             children=[
                 html.B(posicion["nombre"]),
-                html.Span(
-                    children=[" (precio manual)"],
-                    style={"color": "gray", "font-size": "12px"},
-                ),
+                html.Span(children=[" · precio manual"], className="etiqueta-manual"),
             ]
         )
     return html.B(posicion["nombre"])
@@ -268,10 +209,9 @@ def crear_cinta(posiciones: pd.DataFrame) -> list:
                     posiciones.loc[i, "nombre"] + " ",
                     html.B(
                         children=[flecha + " " + formato(variacion, " %")],
-                        style={"color": color_signo(variacion)},
+                        className=clase_signo(variacion),
                     ),
-                ],
-                style={"margin-right": "40px", "white-space": "nowrap"},
+                ]
             )
         )
     return cinta
@@ -284,47 +224,19 @@ def seccion_inicio(
     invertido_total = posiciones["invertido"].sum()
     plusvalia_total = valor_total - invertido_total
     dividendos_total = posiciones["dividendos"].sum()
+    ultima = pd.to_datetime(evolucion["fecha"].iloc[-1])
+    rentabilidad_anio = rentabilidad_desde(evolucion, pd.Timestamp(ultima.year, 1, 1))
+    if rentabilidad_anio >= 0:
+        frase = "y gana un " + formato(rentabilidad_anio, " %")
+    else:
+        frase = "y pierde un " + formato(-rentabilidad_anio, " %")
+
     return html.Div(
         children=[
-            html.Div(
-                children=[
-                    dcc.Upload(
-                        children=[
-                            html.B("Actualizar mi cartera: "),
-                            "arrastra aquí el Excel de operaciones o haz clic para"
-                            " elegirlo (columnas Fecha, Tipo, ISIN, Activo, Titulos,"
-                            " Precio y Comision). Las operaciones nuevas se suman a"
-                            " las que ya tenías.",
-                        ],
-                        id="subir_extracto",
-                        style={
-                            "padding": "15px",
-                            "border": "2px dashed steelblue",
-                            "border-radius": "8px",
-                            "backgroundColor": "white",
-                            "cursor": "pointer",
-                        },
-                    ),
-                    html.Button(
-                        children=["Borrar mis operaciones y volver al ejemplo"],
-                        id="boton_ejemplo",
-                        n_clicks=0,
-                        style={
-                            "backgroundColor": "white",
-                            "color": "steelblue",
-                            "border": "1px solid steelblue",
-                            "border-radius": "5px",
-                            "height": "35px",
-                            "margin-top": "10px",
-                            "cursor": "pointer",
-                        },
-                    ),
-                    html.P(
-                        id="mensaje_subida",
-                        style={"color": "firebrick", "margin": "5px 0px"},
-                    ),
-                ],
-                style={"margin": "10px"},
+            titular(
+                "Resumen a " + ultima.strftime("%d/%m/%Y"),
+                "Tu cartera vale " + formato(valor_total),
+                frase + " en " + str(ultima.year) + ".",
             ),
             html.Div(
                 children=[
@@ -333,29 +245,68 @@ def seccion_inicio(
                     tarjeta(
                         "Plusvalía latente",
                         formato(plusvalia_total),
-                        color_signo(plusvalia_total),
+                        clase_signo(plusvalia_total),
                     ),
                     tarjeta(
                         "Rentabilidad",
                         formato(plusvalia_total / invertido_total * 100, " %"),
-                        color_signo(plusvalia_total),
+                        clase_signo(plusvalia_total),
                     ),
                     tarjeta("Dividendos cobrados", formato(dividendos_total)),
                 ],
-                id="fila_tarjetas",
+                className="metricas",
             ),
-            dcc.Graph(
-                figure=grafico_evolucion(evolucion),
-                id="figura_evolucion",
-                style={"margin": "10px"},
+            grafica(grafico_evolucion(evolucion), "figura_evolucion"),
+            html.Div(
+                children=[
+                    html.Div(
+                        children=[
+                            html.H3(children=["Últimas noticias de tu cartera"]),
+                            html.Div(children=lista_noticias(noticias, 4)),
+                        ],
+                        className="bloque columna-ancha",
+                    ),
+                    html.Div(
+                        children=[
+                            html.H3(children=["Actualizar cartera"]),
+                            html.P(
+                                children=[
+                                    "Sube el Excel de operaciones de tu bróker. Las"
+                                    " nuevas se suman a las que ya tenías."
+                                ],
+                                className="nota",
+                            ),
+                            dcc.Upload(
+                                children=[
+                                    html.B("Arrastra aquí el Excel"),
+                                    "o haz clic para elegirlo",
+                                ],
+                                id="subir_extracto",
+                                className="subida",
+                            ),
+                            html.P(
+                                children=[
+                                    "Columnas: Fecha, Tipo, ISIN, Activo, Titulos,"
+                                    " Precio y Comision."
+                                ],
+                                className="nota",
+                            ),
+                            html.Button(
+                                children=["Borrar mis operaciones"],
+                                id="boton_ejemplo",
+                                n_clicks=0,
+                                className="boton boton-secundario",
+                            ),
+                            html.P(id="mensaje_subida", className="mensaje"),
+                        ],
+                        className="panel bloque columna-estrecha",
+                    ),
+                ],
+                className="dos-columnas",
             ),
-            html.H3(
-                children=["Últimas noticias de mi cartera"],
-                style={"margin": "20px 10px 10px 10px"},
-            ),
-            html.Div(children=lista_noticias(noticias, 4), id="noticias_inicio"),
         ],
         id="seccion_inicio",
+        className="seccion",
     )
 
 
@@ -385,10 +336,10 @@ def seccion_cartera(
                 formato(posiciones.loc[i, "precio_medio"]),
                 formato(posiciones.loc[i, "precio_actual"]),
                 formato(posiciones.loc[i, "valor"]),
-                html.Span(formato(plusvalia), style={"color": color_signo(plusvalia)}),
+                html.Span(formato(plusvalia), className=clase_signo(plusvalia)),
                 html.Span(
                     formato(posiciones.loc[i, "plusvalia_pct"], " %"),
-                    style={"color": color_signo(plusvalia)},
+                    className=clase_signo(plusvalia),
                 ),
                 formato(posiciones.loc[i, "peso"], " %"),
             ]
@@ -430,10 +381,7 @@ def seccion_cartera(
         df = noticias[noticias["isin"] == posiciones.loc[i, "isin"]]
         if len(df) > 0:
             noticias_cartera.append(
-                html.H4(
-                    children=[posiciones.loc[i, "nombre"]],
-                    style={"margin": "15px 10px 0px 10px"},
-                )
+                html.P(children=[posiciones.loc[i, "nombre"]], className="empresa")
             )
             noticias_cartera = noticias_cartera + lista_noticias(df, 3)
 
@@ -445,138 +393,116 @@ def seccion_cartera(
 
     principal = html.Div(
         children=[
-            html.H2(
-                children=["Posiciones de la cartera"],
-                style={"margin": "10px"},
-            ),
-            html.Div(children=rentabilidades_cartera(evolucion)),
+            html.Div(children=rentabilidades_cartera(evolucion), className="metricas"),
             tabla(cabeceras_cartera, filas_cartera),
-            dcc.Graph(
-                figure=grafico_plusvalias(posiciones),
-                id="figura_plusvalias",
-                style={"margin": "10px"},
-            ),
-            html.H3(
-                children=["¿Está diversificada de verdad?"],
-                style={"margin": "20px 10px 10px 10px"},
-            ),
-            html.P(
+            grafica(grafico_plusvalias(posiciones), "figura_plusvalias"),
+            html.Div(
                 children=[
-                    "Agrupo las posiciones según lo que se mueven juntas: clustering"
-                    " jerárquico sobre la correlación de sus rentabilidades semanales"
-                    " de los últimos 5 años. Los activos de un mismo grupo suben y"
-                    " bajan a la vez, así que entre ellos diversifican poco. El número"
-                    " de grupos lo elijo con el silhouette (= "
-                    + formato(silhouette["silhouette"].max(), "")
-                    + "). Los fondos con precio manual no entran porque no tienen"
-                    " precio diario."
+                    html.H3(
+                        children=[
+                            "¿Está diversificada ",
+                            html.Span("de verdad?", className="serif"),
+                        ]
+                    ),
+                    html.P(
+                        children=[
+                            "Agrupo las posiciones según lo que se mueven juntas:"
+                            " clustering jerárquico sobre la correlación de sus"
+                            " rentabilidades semanales de los últimos 5 años. Los"
+                            " activos de un mismo grupo suben y bajan a la vez, así que"
+                            " entre ellos diversifican poco. El número de grupos lo"
+                            " elijo con el silhouette (= "
+                            + formato(silhouette["silhouette"].max(), "")
+                            + "). Los fondos con precio manual no entran porque no"
+                            " tienen precio diario."
+                        ],
+                        className="nota",
+                    ),
+                    html.Ul(children=lista_grupos, className="grupos"),
                 ],
-                style={"margin": "10px", "color": "gray"},
+                className="bloque",
             ),
-            html.Ul(children=lista_grupos, style={"margin": "10px"}),
-            dcc.Graph(
-                figure=grafico_correlaciones(correlaciones, grupos),
-                id="figura_correlaciones",
-                style={"margin": "10px"},
+            grafica(
+                grafico_correlaciones(correlaciones, grupos), "figura_correlaciones"
             ),
-            dcc.Graph(
-                figure=grafico_grupos(grupos),
-                id="figura_grupos",
-                style={"margin": "10px"},
+            grafica(grafico_grupos(grupos), "figura_grupos"),
+            grafica(grafico_silhouette(silhouette), "figura_silhouette"),
+            html.Div(
+                children=[html.H3(children=["Noticias de tus empresas"])]
+                + noticias_cartera,
+                className="bloque",
             ),
-            dcc.Graph(
-                figure=grafico_silhouette(silhouette),
-                id="figura_silhouette",
-                style={"margin": "10px"},
-            ),
-            html.H3(
-                children=["Noticias de mis empresas"],
-                style={"margin": "20px 10px 10px 10px"},
-            ),
-            html.Div(children=noticias_cartera, id="noticias_cartera"),
         ],
-        style={"flex": "3 1 500px", "min-width": "0px"},
+        className="seccion columna-ancha",
     )
 
     lateral = html.Div(
         children=[
-            html.H3(
-                children=["Composición"],
-                style={"margin": "10px"},
-            ),
-            dcc.Graph(
-                figure=grafico_pesos(posiciones),
-                id="figura_pesos",
-            ),
-            html.P(
-                children=["¿Cómo está repartida mi cartera?"],
-                style={"margin": "10px", "font-weight": "bold"},
-            ),
             html.Div(
                 children=[
+                    html.H3(children=["Composición"]),
+                    dcc.Graph(
+                        figure=grafico_pesos(posiciones),
+                        id="figura_pesos",
+                        config={"displayModeBar": False},
+                    ),
+                    html.P(children=["¿Cómo está repartida?"], className="nota"),
                     dcc.Checklist(
                         options=options_checklist,
                         value=["clase", "sector", "region"],
-                        labelStyle={
-                            "display": "inline-block",
-                            "font-size": "15px",
-                            "margin-right": "12px",
-                        },
                         id="checklist_composicion",
+                        className="casillas",
                     ),
                     html.Button(
                         children=["Mostrar"],
                         id="boton_composicion_mostrar",
                         n_clicks=0,
-                        style={
-                            "backgroundColor": "steelblue",
-                            "color": "white",
-                            "height": "35px",
-                            "width": "100px",
-                            "margin": "10px 0px",
-                            "border": "none",
-                            "border-radius": "5px",
-                            "cursor": "pointer",
-                        },
+                        className="boton",
+                    ),
+                    dcc.Graph(
+                        id="pie_charts",
+                        style={"display": "none"},
+                        config={"displayModeBar": False},
                     ),
                 ],
-                style={"margin": "10px"},
+                className="panel bloque",
             ),
-            dcc.Graph(
-                id="pie_charts",
-                style={"display": "none"},
-            ),
-            html.H3(
-                children=["Estructura de capital"],
-                style={"margin": "20px 10px 10px 10px"},
-            ),
-            html.P(
+            html.Div(
                 children=[
-                    "Años de beneficio operativo (EBITDA) que necesita cada empresa"
-                    " para pagar su deuda neta. Si es negativo, tiene más caja que"
-                    " deuda. Datos de Fiscal AI."
+                    html.H3(children=["Estructura de capital"]),
+                    html.P(
+                        children=[
+                            "Años de beneficio operativo (EBITDA) que necesita cada"
+                            " empresa para pagar su deuda neta. Si es negativo, tiene"
+                            " más caja que deuda. Datos de Fiscal AI."
+                        ],
+                        className="nota",
+                    ),
+                    dcc.Graph(
+                        figure=grafico_deuda(perfiles),
+                        id="figura_deuda",
+                        config={"displayModeBar": False},
+                    ),
                 ],
-                style={"margin": "10px", "color": "gray", "font-size": "14px"},
-            ),
-            dcc.Graph(
-                figure=grafico_deuda(perfiles),
-                id="figura_deuda",
+                className="panel bloque",
             ),
         ],
-        style={
-            "flex": "1 1 300px",
-            "min-width": "0px",
-            "backgroundColor": "white",
-            "border-radius": "8px",
-            "box-shadow": "0px 1px 4px lightgray",
-            "margin": "10px",
-            "align-self": "flex-start",
-        },
+        className="lateral columna-estrecha",
     )
 
     return html.Div(
-        children=[principal, lateral],
+        children=[
+            titular(
+                "Cartera",
+                "Tus posiciones,",
+                "una a una.",
+                "Precio medio, plusvalía y peso de cada activo, con la composición y"
+                " la deuda de las empresas al lado.",
+            ),
+            html.Div(children=[principal, lateral], className="con-lateral"),
+        ],
         id="seccion_cartera",
+        className="seccion",
     )
 
 
@@ -595,70 +521,51 @@ def seccion_rentabilidad(evolucion: pd.DataFrame) -> html.Div:
 
     return html.Div(
         children=[
-            html.H2(
-                children=["Rentabilidad de la cartera"],
-                style={"margin": "10px"},
+            titular(
+                "Rentabilidad",
+                "Cómo lo está haciendo",
+                "la cartera.",
+                "Rentabilidad ponderada en el tiempo: las aportaciones no cuentan como"
+                " ganancia.",
             ),
             html.Div(
                 children=[
-                    tarjeta(
-                        "Rentabilidad total",
-                        formato(rentabilidad_total, " %"),
-                        color_signo(rentabilidad_total),
-                    ),
-                    tarjeta(
-                        "Rentabilidad " + anio_actual,
-                        formato(rentabilidad_ytd, " %"),
-                        color_signo(rentabilidad_ytd),
-                    ),
+                    tarjeta_porcentaje("Rentabilidad total", rentabilidad_total),
+                    tarjeta_porcentaje("Rentabilidad " + anio_actual, rentabilidad_ytd),
                     tarjeta("Volatilidad anual", formato(volatilidad, " %")),
-                    tarjeta(
-                        "Máxima caída",
-                        formato(maximo_drawdown, " %"),
-                        "firebrick",
-                    ),
+                    tarjeta("Máxima caída", formato(maximo_drawdown, " %"), "negativo"),
                 ],
+                className="metricas",
             ),
             html.Div(
                 children=[
-                    html.P(
-                        children=["Comparar con:"],
-                        style={"display": "inline-block", "margin-right": "10px"},
-                    ),
+                    html.P(children=["Comparar con"]),
                     dcc.Dropdown(
                         options=options_dropdown_indice,
                         value=list(indices.keys())[0],
                         clearable=False,
                         id="dropdown_indice",
-                        style={
-                            "display": "inline-block",
-                            "width": "220px",
-                            "vertical-align": "middle",
-                        },
+                        className="desplegable",
+                    ),
+                    html.P(
+                        children=[
+                            "ETFs americanos de Fiscal AI pasados a euros, sin los"
+                            " dividendos que reparten."
+                        ]
                     ),
                 ],
-                style={"margin": "10px"},
-            ),
-            html.P(
-                children=[
-                    "Los índices se siguen con ETFs americanos de Fiscal AI pasados"
-                    " a euros. No incluyen los dividendos que reparten."
-                ],
-                style={"margin": "10px", "color": "gray"},
-            ),
-            dcc.Graph(id="figura_comparacion", style={"margin": "10px"}),
-            dcc.Graph(
-                figure=grafico_mensual(rentabilidad_mensual(evolucion)),
-                id="figura_mensual",
-                style={"margin": "10px"},
+                className="filtros",
             ),
             dcc.Graph(
-                figure=grafico_drawdown(evolucion),
-                id="figura_drawdown",
-                style={"margin": "10px"},
+                id="figura_comparacion",
+                className="grafica",
+                config={"displayModeBar": False},
             ),
+            grafica(grafico_mensual(rentabilidad_mensual(evolucion)), "figura_mensual"),
+            grafica(grafico_drawdown(evolucion), "figura_drawdown"),
         ],
         id="seccion_rentabilidad",
+        className="seccion",
     )
 
 
@@ -673,9 +580,11 @@ def seccion_operaciones(operaciones: pd.DataFrame, nombres: dict) -> html.Div:
 
     return html.Div(
         children=[
-            html.H2(
-                children=["Registro de operaciones"],
-                style={"margin": "10px"},
+            titular(
+                "Operaciones",
+                "Todo lo que has hecho,",
+                "en orden.",
+                "Compras, ventas y dividendos, con filtros por activo, tipo y fechas.",
             ),
             html.Div(
                 children=[
@@ -683,23 +592,13 @@ def seccion_operaciones(operaciones: pd.DataFrame, nombres: dict) -> html.Div:
                         options=options_dropdown_activo,
                         placeholder="Todos los activos",
                         id="dropdown_activo",
-                        style={
-                            "display": "inline-block",
-                            "width": "250px",
-                            "margin": "5px 10px 5px 0px",
-                            "vertical-align": "middle",
-                        },
+                        className="desplegable",
                     ),
                     dcc.Dropdown(
                         options=options_dropdown_tipo,
                         placeholder="Todos los tipos",
                         id="dropdown_tipo",
-                        style={
-                            "display": "inline-block",
-                            "width": "200px",
-                            "margin": "5px 10px 5px 0px",
-                            "vertical-align": "middle",
-                        },
+                        className="desplegable",
                     ),
                     dcc.DatePickerRange(
                         min_date_allowed=operaciones["fecha"].min(),
@@ -708,20 +607,20 @@ def seccion_operaciones(operaciones: pd.DataFrame, nombres: dict) -> html.Div:
                         end_date_placeholder_text="Hasta",
                         display_format="DD/MM/YYYY",
                         id="fechas_operaciones",
-                        style={
-                            "display": "inline-block",
-                            "width": "320px",
-                            "vertical-align": "middle",
-                        },
                     ),
                 ],
-                style={"margin": "10px"},
+                className="filtros",
             ),
-            html.P(id="resumen_operaciones", style={"margin": "10px"}),
-            dcc.Graph(id="figura_operaciones", style={"margin": "10px"}),
+            html.P(id="resumen_operaciones", className="nota"),
+            dcc.Graph(
+                id="figura_operaciones",
+                className="grafica",
+                config={"displayModeBar": False},
+            ),
             html.Div(id="tabla_operaciones"),
         ],
         id="seccion_operaciones",
+        className="seccion",
     )
 
 
@@ -734,73 +633,83 @@ def seccion_ficha(posiciones: pd.DataFrame) -> html.Div:
 
     return html.Div(
         children=[
-            html.H2(
-                children=["Ficha de activo"],
-                style={"margin": "10px"},
-            ),
-            dcc.Dropdown(
-                options=options_dropdown_ficha,
-                value=posiciones.loc[0, "isin"],
-                clearable=False,
-                id="dropdown_ficha",
-                style={"width": "250px", "margin": "10px"},
-            ),
-            html.P(id="nombre_ficha", style={"margin": "10px", "color": "gray"}),
-            html.Div(id="perfil_ficha", style={"margin": "10px"}),
+            titular("Ficha de activo", "Cada activo,", "en detalle."),
             html.Div(
                 children=[
-                    html.P(
-                        children=["Precio de hoy del fondo:"],
-                        style={"display": "inline-block", "margin-right": "10px"},
+                    dcc.Dropdown(
+                        options=options_dropdown_ficha,
+                        value=posiciones.loc[0, "isin"],
+                        clearable=False,
+                        id="dropdown_ficha",
+                        className="desplegable",
                     ),
+                    html.P(id="nombre_ficha"),
+                ],
+                className="filtros",
+            ),
+            html.Div(id="perfil_ficha", className="perfil"),
+            html.Div(
+                children=[
+                    html.P(children=["Precio de hoy del fondo"]),
                     dcc.Input(
                         id="input_precio",
                         type="number",
                         placeholder="Precio en €",
-                        style={"height": "30px", "width": "120px"},
+                        className="campo",
                     ),
                     html.Button(
                         children=["Guardar precio"],
                         id="boton_precio",
                         n_clicks=0,
-                        style={
-                            "backgroundColor": "steelblue",
-                            "color": "white",
-                            "height": "35px",
-                            "margin-left": "10px",
-                            "border": "none",
-                            "border-radius": "5px",
-                            "cursor": "pointer",
-                        },
+                        className="boton",
                     ),
-                    html.P(id="mensaje_precio", style={"color": "firebrick"}),
+                    html.P(id="mensaje_precio", className="mensaje"),
                 ],
                 id="caja_precio",
+                className="filtros",
                 style={"display": "none"},
             ),
-            html.Div(id="datos_ficha"),
-            dcc.Graph(id="figura_historico", style={"margin": "10px"}),
-            html.H3(
-                children=["Modelo de volatilidad"],
-                style={"margin": "20px 10px 10px 10px"},
+            html.Div(id="datos_ficha", className="metricas"),
+            dcc.Graph(
+                id="figura_historico",
+                className="grafica",
+                config={"displayModeBar": False},
             ),
-            html.P(
+            html.Div(
                 children=[
-                    "ElasticNet entrenado con la volatilidad de los últimos 5, 21 y"
-                    " 63 días para predecir la volatilidad del mes siguiente."
-                    " Es una estimación de riesgo, no una recomendación."
+                    html.H3(
+                        children=[
+                            "Modelo de volatilidad ",
+                            html.Span("del mes que viene", className="serif"),
+                        ]
+                    ),
+                    html.P(
+                        children=[
+                            "ElasticNet entrenado con la volatilidad de los últimos 5,"
+                            " 21 y 63 días para predecir la del mes siguiente. Es una"
+                            " estimación de riesgo, no una recomendación."
+                        ],
+                        className="nota",
+                    ),
                 ],
-                style={"margin": "10px", "color": "gray"},
+                className="bloque",
             ),
-            html.Div(id="datos_modelo"),
-            dcc.Graph(id="figura_volatilidad", style={"margin": "10px"}),
-            html.H3(
-                children=["Noticias"],
-                style={"margin": "20px 10px 10px 10px"},
+            html.Div(id="datos_modelo", className="metricas"),
+            dcc.Graph(
+                id="figura_volatilidad",
+                className="grafica",
+                config={"displayModeBar": False},
             ),
-            html.Div(id="noticias_ficha"),
+            html.Div(
+                children=[
+                    html.H3(children=["Noticias"]),
+                    html.Div(id="noticias_ficha"),
+                ],
+                className="bloque",
+            ),
         ],
         id="seccion_ficha",
+        className="seccion",
     )
 
 
@@ -824,7 +733,7 @@ def crear_layout() -> html.Div:
                 children=[secciones[i]],
                 id="boton_" + ids_secciones[i],
                 n_clicks=0,
-                style=estilo_boton,
+                className="pestana",
             )
         )
 
@@ -833,65 +742,61 @@ def crear_layout() -> html.Div:
             dcc.Location(id="url", refresh=True),
             html.Div(
                 children=[
-                    html.H1(
-                        children=["Hub de Cartera de Inversión"],
-                        id="titulo",
-                        style={"margin": "0px", "font-size": "28px"},
+                    html.Div(
+                        children=[
+                            html.Div(
+                                children=[
+                                    html.H1(children=["Hub de Cartera"], id="titulo"),
+                                    html.Span("de Inversión", className="serif"),
+                                ],
+                                className="marca",
+                            ),
+                            html.Div(children=botones, id="menu", className="menu"),
+                        ],
+                        className="barra-dentro",
                     ),
-                    html.P(
-                        children=["Seguimiento de mi cartera de MyInvestor"],
-                        style={
-                            "margin": "5px 0px 0px 0px",
-                            "color": "lightsteelblue",
-                        },
+                    html.Div(
+                        children=[
+                            html.Div(
+                                children=crear_cinta(posiciones),
+                                className="cinta-dentro",
+                            )
+                        ],
+                        id="cinta",
+                        className="cinta",
                     ),
                 ],
                 id="cabecera",
-                style={
-                    "backgroundColor": "midnightblue",
-                    "color": "white",
-                    "padding": "20px",
-                },
+                className="barra",
             ),
             html.Div(
-                children=crear_cinta(posiciones),
-                id="cinta",
-                style={
-                    "backgroundColor": "white",
-                    "padding": "10px 20px",
-                    "overflow-x": "auto",
-                    "white-space": "nowrap",
-                    "border-bottom": "1px solid lightgray",
-                },
+                children=[
+                    seccion_inicio(posiciones, evolucion, noticias),
+                    seccion_cartera(
+                        posiciones,
+                        evolucion,
+                        noticias,
+                        grupos,
+                        correlaciones,
+                        silhouette,
+                        perfiles,
+                    ),
+                    seccion_rentabilidad(evolucion),
+                    seccion_operaciones(operaciones, nombres_activos()),
+                    seccion_ficha(posiciones),
+                ],
+                className="contenido",
             ),
             html.Div(
-                children=botones,
-                id="menu",
-                style={
-                    "padding": "10px 20px",
-                    "overflow-x": "auto",
-                    "white-space": "nowrap",
-                },
+                children=[
+                    html.P(
+                        children=["Hub de Cartera de Inversión · Datos de Fiscal AI"]
+                    ),
+                    html.P(children=["No constituye asesoramiento financiero."]),
+                ],
+                className="pie-pagina",
             ),
-            seccion_inicio(posiciones, evolucion, noticias),
-            seccion_cartera(
-                posiciones,
-                evolucion,
-                noticias,
-                grupos,
-                correlaciones,
-                silhouette,
-                perfiles,
-            ),
-            seccion_rentabilidad(evolucion),
-            seccion_operaciones(operaciones, nombres_activos()),
-            seccion_ficha(posiciones),
-        ],
-        style={
-            "font-family": "Arial",
-            "backgroundColor": "whitesmoke",
-            "min-height": "100vh",
-        },
+        ]
     )
 
 
@@ -901,16 +806,16 @@ app.layout = crear_layout
 
 
 @app.callback(
-    Output("seccion_inicio", "style"),
-    Output("seccion_cartera", "style"),
-    Output("seccion_rentabilidad", "style"),
-    Output("seccion_operaciones", "style"),
-    Output("seccion_ficha", "style"),
-    Output("boton_inicio", "style"),
-    Output("boton_cartera", "style"),
-    Output("boton_rentabilidad", "style"),
-    Output("boton_operaciones", "style"),
-    Output("boton_ficha", "style"),
+    Output("seccion_inicio", "className"),
+    Output("seccion_cartera", "className"),
+    Output("seccion_rentabilidad", "className"),
+    Output("seccion_operaciones", "className"),
+    Output("seccion_ficha", "className"),
+    Output("boton_inicio", "className"),
+    Output("boton_cartera", "className"),
+    Output("boton_rentabilidad", "className"),
+    Output("boton_operaciones", "className"),
+    Output("boton_ficha", "className"),
     Input("boton_inicio", "n_clicks"),
     Input("boton_cartera", "n_clicks"),
     Input("boton_rentabilidad", "n_clicks"),
@@ -922,26 +827,16 @@ def mostrar_seccion(n_inicio, n_cartera, n_rentabilidad, n_operaciones, n_ficha)
     if pulsado is None:
         pulsado = "boton_inicio"
 
-    estilos_secciones = []
-    estilos_botones = []
+    clases_secciones = []
+    clases_botones = []
     for seccion in ids_secciones:
-        estilo = estilo_boton.copy()
-        if "boton_" + seccion == pulsado and seccion == "cartera":
-            estilos_secciones.append(
-                {"display": "flex", "flex-wrap": "wrap", "padding": "0px 10px"}
-            )
-            estilo["backgroundColor"] = "steelblue"
-            estilo["color"] = "white"
-        elif "boton_" + seccion == pulsado:
-            estilos_secciones.append({"display": "block", "padding": "0px 10px"})
-            estilo["backgroundColor"] = "steelblue"
-            estilo["color"] = "white"
+        if "boton_" + seccion == pulsado:
+            clases_secciones.append("seccion")
+            clases_botones.append("pestana activa")
         else:
-            estilos_secciones.append({"display": "none"})
-            estilo["backgroundColor"] = "white"
-            estilo["color"] = "steelblue"
-        estilos_botones.append(estilo)
-    return tuple(estilos_secciones + estilos_botones)
+            clases_secciones.append("seccion oculta")
+            clases_botones.append("pestana")
+    return tuple(clases_secciones + clases_botones)
 
 
 @app.callback(
@@ -986,7 +881,7 @@ def filtrar_operaciones(activo, tipo, inicio, fin):
         )
     cabeceras = ["Fecha", "Tipo", "Activo", "Títulos", "Precio", "Comisión", "Importe"]
     resumen = (
-        str(len(df)) + " operaciones | Importe total: " + formato(df["importe"].sum())
+        str(len(df)) + " operaciones · Importe total " + formato(df["importe"].sum())
     )
     return tabla(cabeceras, filas), resumen, grafico_operaciones(df)
 
@@ -1052,27 +947,23 @@ def actualizar_ficha(isin):
         tarjeta("Títulos", formato(posicion["titulos"], "")),
         tarjeta("Precio medio", formato(posicion["precio_medio"])),
         tarjeta("Valor", formato(posicion["valor"])),
-        tarjeta(
-            "Plusvalía",
-            formato(posicion["plusvalia_pct"], " %"),
-            color_signo(posicion["plusvalia_pct"]),
-        ),
+        tarjeta_porcentaje("Plusvalía", posicion["plusvalia_pct"]),
         tarjeta_volatilidad,
         tarjeta("Dividendos cobrados", formato(posicion["dividendos"])),
     ]
     nombre = (
         posicion["activo"]
-        + " | "
+        + " · "
         + posicion["clase"]
-        + " | "
+        + " · "
         + posicion["sector"]
-        + " | "
+        + " · "
         + posicion["region"]
-        + " | ISIN "
+        + " · ISIN "
         + isin
     )
     fig = grafico_historico(serie, ops, posicion["precio_medio"], posicion["nombre"])
-    return (fig, {"display": "block", "margin": "10px"}, datos, nombre)
+    return (fig, {"display": "block"}, datos, nombre)
 
 
 @app.callback(
@@ -1090,7 +981,7 @@ def actualizar_modelo(isin):
                 "Este fondo no tiene precio diario, así que no tiene modelo de"
                 " volatilidad."
             ],
-            style={"margin": "10px", "color": "gray"},
+            className="nota",
         )
         return (go.Figure(data=[], layout={}), {"display": "none"}, [aviso])
     else:
@@ -1110,14 +1001,14 @@ def actualizar_modelo(isin):
             tarjeta(
                 "Prevista próximo mes",
                 formato(prevista, " %"),
-                color_signo(actual - prevista),
+                clase_signo(actual - prevista),
             ),
             tarjeta("Error medio (MAE)", formato(resultado["mae"], " p.p.")),
             tarjeta("Error sin modelo", formato(resultado["mae_ingenuo"], " p.p.")),
             tarjeta("R² en test", formato(resultado["r2"], "")),
         ]
         fig = grafico_volatilidad(test, posicion["nombre"])
-        return (fig, {"display": "block", "margin": "10px"}, datos)
+        return (fig, {"display": "block"}, datos)
 
 
 @app.callback(
@@ -1136,28 +1027,28 @@ def actualizar_noticias(isin):
         texto = (
             "CEO: "
             + str(perfil["ceo"])
-            + " | Fundada en "
+            + " · Fundada en "
             + str(int(perfil["fundacion"]))
-            + " | "
+            + " · "
             + str(perfil["industria"])
-            + " | Capitalización: "
+            + " · Capitalización: "
             + formato(perfil["capitalizacion"] / 1000000, " M$")
-            + " | Deuda neta / EBITDA: "
+            + " · Deuda neta / EBITDA: "
             + formato(perfil["deuda_neta_ebitda"], "")
             + " ("
             + perfil["nivel_deuda"]
             + ")"
         )
         datos = [
-            html.P(children=[perfil["descripcion"]], style={"margin": "0px"}),
-            html.P(children=[texto], style={"color": "gray", "font-size": "14px"}),
+            html.P(children=[perfil["descripcion"]]),
+            html.P(children=[texto], className="perfil-datos"),
         ]
         lista = lista_noticias(noticias[noticias["isin"] == isin], 5)
         if len(lista) == 0:
             lista = [
                 html.P(
                     children=["Fiscal AI no tiene noticias recientes de esta empresa."],
-                    style={"margin": "10px", "color": "gray"},
+                    className="nota",
                 )
             ]
         return (datos, lista, {"display": "none"})
@@ -1167,19 +1058,13 @@ def actualizar_noticias(isin):
                 "No podemos sacar información de este fondo con Fiscal AI. Su precio"
                 " sale de tus operaciones y de los precios metidos a mano."
             ],
-            style={
-                "margin": "0px",
-                "padding": "12px",
-                "backgroundColor": "lightyellow",
-                "border": "1px solid gold",
-                "border-radius": "8px",
-            },
+            className="aviso",
         )
-        return ([aviso], [], {"display": "block", "margin": "10px"})
+        return ([aviso], [], {"display": "flex"})
     else:
         aviso = html.P(
             children=["Fiscal AI solo tiene perfil y noticias de empresas."],
-            style={"margin": "10px", "color": "gray"},
+            className="nota",
         )
         return ([], [aviso], {"display": "none"})
 
