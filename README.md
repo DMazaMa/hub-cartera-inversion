@@ -2,7 +2,7 @@
 
 Trabajo final de la asignatura **Desarrollo de Aplicaciones para la Visualización de Datos (DAVD)**.
 
-Aplicación en Python para el seguimiento centralizado de la cartera personal de inversión. Reúne en un único cuadro de mando las posiciones, las operaciones, la composición y las rentabilidades de la cartera, y una ficha por cada activo con su histórico, sus noticias y su riesgo estimado.
+Aplicación en Python para el seguimiento centralizado de la cartera personal de inversión. Reúne en un único cuadro de mando las posiciones, las operaciones, la composición y las rentabilidades de la cartera, y una ficha por cada activo con su histórico, sus noticias y su riesgo estimado. Todos los datos de mercado salen de la API de Fiscal AI.
 
 **App desplegada:** https://hub-cartera-inversion.onrender.com
 
@@ -38,12 +38,11 @@ La página de inicio funciona como menú. Desde ella se entra a cada sección co
 
 | Página | Contenido |
 | --- | --- |
-| Inicio | Cinta con lo que sube o baja cada posición en el día, resumen de la cartera, botones a cada sección y últimas noticias |
-| Cartera | Títulos, precio medio, precio actual, valor de mercado, plusvalía en € y %, peso de cada posición y noticias de la cartera |
-| Composición | Peso de cada posición, reparto por clase de activo, sector y región, y grupos de riesgo con K-Means |
-| Rentabilidad | Rentabilidad total y del año, volatilidad, máxima caída, comparación con MSCI World, S&P 500 o IBEX 35, rentabilidad mensual y drawdown |
-| Operaciones | Registro de compras, ventas, dividendos y comisiones con filtros por fecha, activo y tipo |
-| Ficha de activo | Perfil de la empresa, datos de la posición, histórico de precio con compras y ventas, volatilidad prevista del mes siguiente y noticias |
+| Inicio | Cinta con lo que sube o baja cada posición en el día, subida del extracto de operaciones, resumen de la cartera, botones a cada sección y últimas noticias |
+| Cartera | Títulos, precio medio, precio actual, valor de mercado, plusvalía en € y %, peso de cada posición, grupos de riesgo con K-Means y noticias. A la derecha, una barra lateral con la composición por posición, clase de activo, sector y región |
+| Rentabilidad | Rentabilidad total y del año, volatilidad, máxima caída, comparación con MSCI World, S&P 500 o MSCI España, rentabilidad mensual y drawdown |
+| Operaciones | Gráfica de las operaciones por fecha, activo y tipo, y registro de compras, ventas, dividendos y comisiones con filtros por fecha, activo y tipo |
+| Ficha de activo | Perfil de la empresa, datos de la posición, histórico de precio con compras y ventas, volatilidad prevista del mes siguiente y noticias. En los fondos sin datos, aviso y casilla para meter el precio a mano |
 
 ## Capturas
 
@@ -55,24 +54,30 @@ La página de inicio funciona como menú. Desde ella se entra a cada sección co
 | --- | --- |
 | ![Cartera](capturas/cartera.png) | ![Rentabilidad](capturas/rentabilidad.png) |
 
-| Composición | Ficha de activo |
+| Operaciones | Ficha de activo |
 | --- | --- |
-| ![Composición](capturas/composicion.png) | ![Ficha de activo](capturas/ficha.png) |
+| ![Operaciones](capturas/operaciones.png) | ![Ficha de activo](capturas/ficha.png) |
 
 ## Fuentes de datos
 
 - **Operaciones del usuario.** MyInvestor no ofrece una API pública, así que la conexión se hace importando el extracto en Excel que se descarga desde su web, en la consulta de operaciones de cada tipo de producto (fondos, acciones y ETF).
-- **Precios.** Yahoo Finance para el histórico de precios de acciones, ETF y fondos. Es gratuito y no necesita clave.
-- **Datos de empresa y noticias.** API de Fiscal AI para el perfil de cada empresa y sus noticias. Solo cubre empresas cotizadas, así que los fondos no tienen noticias. Si la API no responde, la app usa la última copia guardada en `data/noticias.csv`.
+- **Precios, datos de empresa y noticias.** API de Fiscal AI:
+  - Acciones: precios diarios (`v3/company/stock-prices`), perfil de la empresa y noticias.
+  - ETFs: precios diarios (`v1/fund/prices`). Solo tiene ETFs americanos, que cotizan en dólares.
+  - Tipo de cambio: Fiscal AI no lo da, así que uso el ETF FXE, que sigue al euro. Cada participación equivale a unos 92 €, y su precio entre 92 da los dólares que vale un euro. Así paso a euros los ETFs y las acciones que Fiscal AI da en dólares (Amazon, Microsoft y STERIS).
+  - Fondos de inversión: Fiscal AI no los cubre. Su precio sale de las propias operaciones y de los precios metidos a mano en `data/precios_manuales.csv` o desde la ficha del fondo en la app.
+  - Si la API no responde, la app usa la última copia guardada en `data/`.
+
+Al principio usaba Yahoo Finance para los precios, pero lo quité porque no es una forma muy lícita de extraer información: no tiene API oficial y se usa la dirección interna de su web.
 
 ## Datos de ejemplo
 
-Para probar la app sin subir datos personales uso `data/operaciones_ejemplo.xlsx`, una cartera sintética con precios reales de cierre de Yahoo Finance:
+Para probar la app sin subir datos personales uso `data/operaciones_ejemplo.xlsx`, una cartera sintética con precios reales de cierre:
 
-- **5 acciones:** Santander, BBVA, Iberdrola, Inditex y Repsol.
-- **2 fondos indexados:** Vanguard Global Stock Index y Vanguard U.S. 500 Stock Index, con aportaciones mensuales.
-- **1 fondo de gestión activa:** Arbarin SICAV.
-- 89 operaciones entre 2024 y 2026, con compras, ventas, dividendos y comisiones.
+- **7 acciones:** ROVI, Iberdrola, Inditex, ASM International, Amazon, Microsoft y STERIS.
+- **2 ETFs:** iShares MSCI World y iShares Core S&P 500, con compras periódicas.
+- **1 fondo de gestión activa:** Arbarin SICAV, con su valor liquidativo mensual metido a mano.
+- 92 operaciones entre 2024 y 2026, con compras, ventas, dividendos y comisiones. Los precios de las operaciones están en euros.
 
 Los extractos reales van en `data/privado/`, que está en el `.gitignore`.
 
@@ -80,10 +85,10 @@ Los extractos reales van en `data/privado/`, que está en el `.gitignore`.
 
 Sigo el esquema visto en clase: datos → limpieza → KPIs → modelo → visualización.
 
-1. **Ingesta** (`src/etl.py`). Lectura del extracto de MyInvestor con una función única de carga para CSV, JSON y Excel. Descarga de precios desde Yahoo Finance y de datos de empresa y noticias desde la API de Fiscal AI con `requests`.
-2. **Validación y limpieza** con pandas. Normalización de columnas, conversión de tipos con `to_numeric(errors="coerce")` y `to_datetime`, eliminación de duplicados, separación de filas válidas y erróneas. Todos los activos de la cartera cotizan en euros.
+1. **Ingesta** (`src/etl.py`). Lectura del extracto con una función única de carga para CSV, JSON y Excel. Descarga de precios, perfiles y noticias desde la API de Fiscal AI con `requests`. Si el extracto trae un ISIN que no está en `data/activos.csv`, se añade solo como fondo con precio manual.
+2. **Validación y limpieza** con pandas. Normalización de columnas, conversión de tipos con `to_numeric(errors="coerce")` y `to_datetime`, eliminación de duplicados, separación de filas válidas y erróneas. Los precios en dólares se pasan a euros con el tipo de cambio de FXE.
 3. **Cálculo de KPIs.** Posiciones y precio medio, valor de mercado, plusvalías realizadas y latentes, dividendos y pesos. Uso `groupby` para la composición y series temporales para la rentabilidad acumulada (ponderada en el tiempo, descontando las aportaciones), la volatilidad y el drawdown.
-4. **Exportación.** Los datos limpios y los resúmenes se guardan en CSV y se regeneran con `python -m src.etl`.
+4. **Exportación.** Los datos limpios y los resúmenes se guardan en CSV. La app los recalcula sola cada vez que arranca: descarga los datos, calcula la cartera y entrena los modelos.
 5. **Visualización** (`src/graphics.py` y `app.py`). Gráficas Plotly y tablas en Dash con callbacks y componentes core (botones, dropdowns, date pickers y checklists) para moverse entre secciones y filtrar por activo, periodo o tipo de operación.
 
 ## Modelo de predicción
@@ -95,10 +100,11 @@ El modelo está en `src/model.py` y sigue el patrón del curso: cargar datos →
 
 Resultados con la cartera de ejemplo:
 
-- **ElasticNet.** En los 8 activos el error medio (MAE) en test es menor que el de suponer que la volatilidad del mes siguiente será igual que la del último mes. Por ejemplo, en BBVA baja de 7,55 a 5,64 puntos. El R² en test es bajo porque el periodo de test (desde mediados de 2025) fue mucho más tranquilo que el de entrenamiento.
-- **K-Means.** Con el método del codo elijo 3 grupos (silhouette = 0,47): riesgo bajo (los tres fondos), riesgo medio (Iberdrola e Inditex) y riesgo alto (Santander, BBVA y Repsol).
+- **ElasticNet.** En los 9 activos con precio diario el error medio (MAE) en test es menor que el de suponer que la volatilidad del mes siguiente será igual que la del último mes. Por ejemplo, en Amazon baja de 13,28 a 9,24 puntos. El R² en test es bajo porque el periodo de test (desde mediados de 2025) fue más tranquilo que el de entrenamiento.
+- **K-Means.** Con el método del codo elijo 3 grupos (silhouette = 0,37): riesgo bajo (los dos ETFs, Iberdrola e Inditex), riesgo medio (ROVI, Microsoft y STERIS) y riesgo alto (ASM International y Amazon).
+- Los fondos con precio manual no entran en los modelos porque no tienen precio diario.
 
-Los modelos se reentrenan con `python -m src.model` y se guardan en `models/`.
+Los modelos se reentrenan al arrancar la app (o con `python -m src.model`) y se guardan en `models/`.
 
 El modelo da una estimación de riesgo y no una recomendación de inversión.
 
@@ -109,7 +115,7 @@ El modelo da una estimación de riesgo y no una recomendación de inversión.
 | Lenguaje | Python 3.12 |
 | Entorno | venv y python-dotenv |
 | Datos | pandas, NumPy, openpyxl y requests |
-| Fuentes externas | Yahoo Finance y API de Fiscal AI |
+| Fuentes externas | API de Fiscal AI |
 | Visualización | Plotly y Dash |
 | Modelos | scikit-learn y joblib |
 | Despliegue | Render con gunicorn |
@@ -159,14 +165,16 @@ python app.py
 
 La app queda disponible en http://127.0.0.1:8050/
 
-La API de Fiscal AI necesita una clave. Va en el fichero `.env`, que está en el `.gitignore` y nunca se sube al repositorio. Sin clave la app funciona igual con las noticias guardadas.
+La API de Fiscal AI necesita una clave. Va en el fichero `.env`, que está en el `.gitignore` y nunca se sube al repositorio. Sin clave la app funciona igual con los últimos datos guardados.
 
-Para regenerar los datos y los modelos:
+Al arrancar, la app descarga los datos y entrena los modelos. También se puede hacer a mano:
 
 ```bash
 python -m src.etl
 python -m src.model
 ```
+
+Para cargar otra cartera, se sube el Excel de operaciones desde la página de inicio. Se guarda en `data/privado/`, que no se sube al repositorio.
 
 ## Despliegue
 
@@ -179,13 +187,13 @@ URL pública: https://hub-cartera-inversion.onrender.com
 | Fase | Tareas | Estado |
 | --- | --- | --- |
 | 1. Preparación | Repositorio, estructura de carpetas, `.gitignore` y plantilla de despliegue en Render | Hecho |
-| 2. Datos | Lectura del extracto, precios de Yahoo Finance y datos y noticias de Fiscal AI | Hecho |
+| 2. Datos | Lectura del extracto, y precios, datos y noticias de Fiscal AI | Hecho |
 | 3. KPIs | Posiciones, plusvalías, rentabilidades y composición | Hecho |
-| 4. Dashboard | Inicio con menú y cinta de cotizaciones, Cartera, Composición, Rentabilidad y Operaciones | Hecho |
+| 4. Dashboard | Inicio con menú y cinta de cotizaciones, Cartera con composición lateral, Rentabilidad y Operaciones | Hecho |
 | 5. Ficha de activo | Histórico, datos de la empresa y noticias | Hecho |
 | 6. Modelos | Volatilidad del mes siguiente y agrupación de posiciones con K-Means | Hecho |
 | 7. Despliegue | Despliegue en Render, adaptación al móvil y pruebas | Hecho |
-| 8. Ampliación | Chat de IA sobre la cartera | Descartado por tiempo |
+| 8. Ampliación | Subida del extracto y precio manual de los fondos desde la app (`dcc.Upload` y `dcc.Input`) | Hecho |
 | 9. Cierre | Documentación y presentación final | En curso |
 
 ## Aviso
