@@ -263,7 +263,7 @@ def grafico_historico(
             x=compras["fecha"],
             y=compras["precio"],
             mode="markers",
-            marker=dict(color=negro, size=10, symbol="triangle-up"),
+            marker=dict(color=verde, size=10, symbol="triangle-up"),
             name="Compras",
         )
     )
@@ -390,34 +390,73 @@ def grafico_silhouette(silhouette: pd.DataFrame) -> go.Figure:
 
 
 def grafico_operaciones(operaciones: pd.DataFrame) -> go.Figure:
-    colores = {"compra": negro, "venta": rojo, "dividendo": gris}
-    maximo = operaciones["importe"].max()
-    fig = go.Figure()
-    for tipo in colores.keys():
-        df = operaciones[operaciones["tipo"] == tipo]
-        tamanos = []
-        for importe in df["importe"]:
-            tamanos.append(8 + 22 * importe / maximo)
-        fig.add_trace(
-            go.Scatter(
-                x=df["fecha"],
-                y=df["nombre"],
-                mode="markers",
-                marker=dict(
-                    color=colores[tipo],
-                    size=tamanos,
-                    line=dict(color=fondo, width=1),
-                ),
-                text=df["importe"].round(2).astype(str) + " €",
-                name=tipo.capitalize(),
-            )
-        )
-    fig.update_layout(
-        title="Operaciones por fecha, activo y tipo",
-        height=450,
-        legend=dict(orientation="h", y=-0.15),
-        margin=dict(l=40, r=20, t=60, b=40),
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        row_heights=[0.6, 0.4],
+        vertical_spacing=0.08,
+        subplot_titles=["Importe por mes (€)", "Capital neto aportado acumulado (€)"],
     )
+    titulo = "Flujos mensuales y capital neto aportado"
+    if len(operaciones) == 0:
+        fig.update_layout(title=titulo)
+        return estilo(fig)
+
+    df = operaciones.copy()
+    df["mes"] = df["fecha"].dt.to_period("M").dt.to_timestamp()
+    mensual = df.pivot_table(
+        index="mes", columns="tipo", values="importe", aggfunc="sum", fill_value=0
+    )
+    for tipo in ["compra", "venta", "dividendo"]:
+        if tipo not in mensual.columns:
+            mensual[tipo] = 0
+    mensual = mensual.reset_index()
+    neto = (mensual["compra"] - mensual["venta"]).cumsum()
+
+    fig.add_trace(
+        go.Bar(
+            x=mensual["mes"], y=mensual["compra"], marker_color=verde, name="Compras"
+        ),
+        row=1,
+        col=1,
+    )
+    fig.add_trace(
+        go.Bar(x=mensual["mes"], y=-mensual["venta"], marker_color=rojo, name="Ventas"),
+        row=1,
+        col=1,
+    )
+    fig.add_trace(
+        go.Bar(
+            x=mensual["mes"],
+            y=mensual["dividendo"],
+            marker_color=gris,
+            name="Dividendos",
+        ),
+        row=1,
+        col=1,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=mensual["mes"],
+            y=neto,
+            mode="lines",
+            line=dict(color=negro, width=2, shape="hv"),
+            name="Capital neto aportado",
+        ),
+        row=2,
+        col=1,
+    )
+    fig.update_layout(
+        title=titulo,
+        barmode="relative",
+        height=550,
+        separators=",.",
+        legend=dict(orientation="h", y=-0.1),
+        margin=dict(l=40, r=20, t=80, b=40),
+    )
+    fig.update_annotations(font_size=12, x=0, xanchor="left")
+    fig.update_yaxes(tickformat=",.0f")
     return estilo(fig)
 
 
@@ -447,4 +486,43 @@ def grafico_deuda(perfiles: pd.DataFrame) -> go.Figure:
         legend=dict(orientation="h", y=-0.2),
         margin=dict(l=20, r=20, t=40, b=20),
     )
+    return estilo(fig)
+
+
+def grafico_multiplo(
+    multiplos: pd.DataFrame,
+    serie: pd.DataFrame,
+    columna: str,
+    multiplo: str,
+    nombre: str,
+) -> go.Figure:
+    precio = serie[serie["fecha"] >= multiplos["fecha"].min()]
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    fig.add_trace(
+        go.Scatter(
+            x=multiplos["fecha"],
+            y=multiplos[columna],
+            mode="lines",
+            line=dict(color=negro, width=2),
+            name=multiplo,
+        ),
+        secondary_y=False,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=precio["fecha"],
+            y=precio["precio"],
+            mode="lines",
+            line=dict(color=gris),
+            name="Precio (€)",
+        ),
+        secondary_y=True,
+    )
+    fig.update_layout(
+        title=multiplo + " y precio de " + nombre,
+        legend=dict(orientation="h", y=-0.15),
+        margin=dict(l=40, r=40, t=60, b=40),
+    )
+    fig.update_yaxes(title_text=multiplo + " (x)", secondary_y=False)
+    fig.update_yaxes(title_text="Precio (€)", showgrid=False, secondary_y=True)
     return estilo(fig)
