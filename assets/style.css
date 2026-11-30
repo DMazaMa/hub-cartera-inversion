@@ -149,7 +149,6 @@ h3 {
 .metricas {
     display: flex;
     flex-wrap: wrap;
-    border-top: 1px solid #0b0b0c;
     border-bottom: 1px solid #e2e0da;
 }
 
