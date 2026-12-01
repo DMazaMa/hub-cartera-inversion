@@ -39,10 +39,10 @@ La página de inicio funciona como menú. Desde ella se entra a cada sección co
 | Página | Contenido |
 | --- | --- |
 | Inicio | Cinta con lo que sube o baja cada posición en el día, subida del extracto de operaciones, resumen de la cartera, botones a cada sección y últimas noticias |
-| Cartera | Rentabilidad de hoy, de los últimos 12 meses y del año de la cartera y de cada posición, títulos, precio medio, precio actual, valor de mercado, plusvalía en € y %, peso (con selector de columnas y fila de total), grupos de activos que se mueven juntos y noticias. A la derecha, una barra lateral con la composición por posición, clase de activo, sector y región, y la estructura de capital de cada empresa |
+| Cartera | Rentabilidad de hoy, de los últimos 12 meses y del año de la cartera y de cada posición, títulos, precio medio, precio actual, valor de mercado, plusvalía en € y %, peso (con selector de columnas y fila de total), grupos de activos que se mueven juntos, volatilidad prevista de la cartera, riesgo que aporta cada activo y noticias. A la derecha, una barra lateral con la composición por posición, clase de activo, sector y región, y la estructura de capital de cada empresa |
 | Rentabilidad | Rentabilidad total y del año, volatilidad, máxima caída, comparación con MSCI World, S&P 500 o MSCI España, rentabilidad mensual y drawdown |
 | Operaciones | Gráfica de compras, ventas y dividendos por mes con el capital neto aportado acumulado, y registro de compras, ventas, dividendos y comisiones con filtros por fecha, activo y tipo |
-| Ficha de activo | Perfil de la empresa con su deuda neta / EBITDA, rentabilidad de hoy, de 12 meses y del año, datos de la posición, histórico de precio con compras y ventas, múltiplos de valoración (P/E, EV/EBITDA, EV/EBIT) y datos de los últimos 12 meses (ingresos, gastos operativos, EBITDA, EBIT, beneficio neto, capex, flujo de caja libre), últimos resultados trimestrales, evolución del P/E y del EV/EBITDA frente al precio, volatilidad prevista del mes siguiente y noticias. En los fondos sin datos, aviso y casilla para meter el precio a mano |
+| Ficha de activo | Perfil de la empresa con su deuda neta / EBITDA, rentabilidad de hoy, de 12 meses y del año, datos de la posición, histórico de precio con compras y ventas, múltiplos de valoración (P/E, EV/EBITDA, EV/EBIT) y datos de los últimos 12 meses (ingresos, gastos operativos, EBITDA, EBIT, beneficio neto, capex, flujo de caja libre), últimos resultados trimestrales, evolución del P/E y del EV/EBITDA frente al precio, volatilidad prevista de las 21 sesiones siguientes con su rango y su error en la validación, y noticias. En los fondos sin datos, aviso y casilla para meter el precio a mano |
 
 ## Capturas
 
@@ -99,18 +99,48 @@ Sigo el esquema visto en clase: datos → limpieza → KPIs → modelo → visua
 
 ## Modelo de predicción
 
-El modelo está en `src/model.py` y sigue el patrón del curso: cargar datos → DataFrame → X/y → split → fit → métricas en test → guardar con `joblib` → servir en Dash.
+El modelo está en `src/model.py` y sigue el patrón del curso: cargar datos → DataFrame → X/y → fit → métricas en test → guardar con `joblib` → servir en Dash.
 
-- **Regresión de riesgo.** Predigo la volatilidad del mes siguiente de cada posición a partir de rendimientos y volatilidades pasadas en ventanas móviles. Uso ElasticNet y lo evalúo con MSE, RMSE, MAE y R². El split respeta el orden temporal para evitar fuga de información. Se ve en la ficha de cada activo.
-- **Diversificación.** Agrupo los activos que se mueven juntos con clustering jerárquico (`AgglomerativeClustering`) sobre la matriz de correlaciones de sus rentabilidades semanales de los últimos 5 años, usando 1 − correlación como distancia. El número de grupos lo elijo con el silhouette score. Uso rentabilidades semanales porque las bolsas de Madrid y Nueva York cierran a horas distintas y con datos diarios las correlaciones salen más bajas de lo que son. Se ve en la página de cartera. Al principio usaba K-Means sobre rentabilidad y volatilidad, pero dos activos con el mismo riesgo pueden moverse de forma muy distinta, y eso es lo que dice si una cartera está diversificada.
+### Volatilidad de las 21 sesiones siguientes
 
-Resultados con la cartera de ejemplo:
+- **Datos.** Precios diarios en euros desde 2005 de cada acción y ETF (`data/precios_modelo.csv`), series de mercado de Fiscal AI (`data/mercado.csv`): S&P 500 (SPY), Euro Stoxx 50 (FEZ) y los ETFs de futuros del VIX a 1 y 5 meses (VIXY y VIXM), y las fechas de publicación de resultados de cada empresa (`data/resultados.csv`).
+- **Variables** (en logaritmos):
+  - Del activo: volatilidad de 5, 21, 63, 126, 252 y 504 sesiones, volatilidad exponencial, volatilidad sin saltos (producto de rendimientos consecutivos), volatilidad de las caídas, rentabilidad de 21 y 63 sesiones y su volatilidad media histórica y de 3 años.
+  - Del mercado: volatilidad del S&P 500 y del Euro Stoxx, variación de los futuros del VIX y diferencia entre el de 1 mes y el de 5 meses (forma de la curva).
+  - Resultados: si se esperan resultados en las 21 sesiones siguientes (por el ciclo de publicación de cada empresa) y si los hubo en el último mes.
+  - Una columna por activo (`get_dummies`) para recoger el nivel de riesgo propio de cada uno.
+- **Modelo.** Una única regresión lineal (`LinearRegression`) para todos los activos a la vez. Así aprende de más de 40.000 días en lugar de 1.000 por activo. El objetivo es el logaritmo de la volatilidad de las 21 sesiones siguientes.
+- **Validación.** Mes a mes desde enero de 2019: cada mes se entrena con los datos anteriores (dejando 45 días de margen para que el objetivo no se solape con el mes evaluado) y se predice ese mes. Es lo mismo que hace la app al arrancar, sin mirar el futuro. El rango del 80 % sale de los percentiles 10 y 90 de los errores en entrenamiento.
 
-- **ElasticNet.** En los 9 activos con precio diario el error medio (MAE) en test es menor que el de suponer que la volatilidad del mes siguiente será igual que la del último mes. Por ejemplo, en Amazon baja de 13,28 a 9,24 puntos. El R² en test es bajo porque el periodo de test (desde mediados de 2025) fue más tranquilo que el de entrenamiento.
-- **Clustering jerárquico.** El silhouette elige 2 grupos (0,29): uno con los dos ETFs, Amazon, Microsoft, ASM International y STERIS (correlación media 0,48) y otro con ROVI, Iberdrola e Inditex (0,23). Los ETFs ya llevan dentro Amazon y Microsoft, así que esa parte de la cartera diversifica poco.
+Probé también ElasticNet, Ridge, RandomForest y GradientBoosting con las mismas variables. Los lineales dan el mismo resultado y los de árboles salen peores, así que me quedo con la regresión lineal.
+
+### Diversificación
+
+- **Grupos.** Clustering jerárquico (`AgglomerativeClustering`, enlace medio) sobre 1 − correlación de las rentabilidades semanales en euros de los últimos 5 años. El número de grupos lo elijo con el silhouette score. Uso rentabilidades semanales porque las bolsas de Madrid y Nueva York cierran a horas distintas y con datos diarios las correlaciones salen más bajas de lo que son. Cada grupo toma el nombre de la región que más se repite en él.
+- **Validación.** Cada año desde 2013 agrupo con los 5 años anteriores y mido el silhouette de esos grupos con los 3 años siguientes, y si los grupos coinciden con los del año anterior (adjusted Rand index).
+- **Riesgo de la cartera.** Combino la volatilidad prevista de cada activo con la matriz de correlaciones y los pesos actuales para sacar la volatilidad prevista de la cartera y el riesgo que aporta cada activo y cada grupo. El ratio de diversificación es la suma de las volatilidades por su peso entre la volatilidad de la cartera.
+
+Probé también K-Means sobre rentabilidad y volatilidad, y PCA de los rendimientos con K-Means y clustering jerárquico. Con PCA el silhouette sube a 0,6, pero los grupos se sostienen peor en los años siguientes, así que lo descarté.
+
+### Resultados con la cartera de ejemplo
+
+Validación de 2019 a 2026 en los 9 activos con precio diario:
+
+| | Modelo anterior (ElasticNet por activo, 5 años) | Modelo actual | Sin modelo (se repite la del mes anterior) |
+| --- | --- | --- | --- |
+| Error medio (MAE) | 7,48 p.p. | 6,75 p.p. | 9,19 p.p. |
+| R² medio por activo | 0,04 | 0,16 | −0,34 |
+| R² con todos los activos | 0,35 | 0,43 | 0,10 |
+| Acierto de si sube o baja | 69 % | 73 % | – |
+| Volatilidad real dentro del rango del 80 % | – | 79 % | – |
+
+- El error baja en los 9 activos. Por ejemplo, en Inditex pasa de 8,10 a 5,73 puntos (R² 0,23) y en Amazon de 11,61 a 8,06 (R² 0,23). ROVI es el más difícil (R² −0,07): su volatilidad depende sobre todo de noticias propias.
+- El mes de marzo de 2020 no lo predice ningún modelo y es el que más baja el R².
+- **Clustering.** El silhouette elige 2 grupos (0,29): España (ROVI, Iberdrola e Inditex, correlación media 0,23) y EEUU (los dos ETFs, Amazon, Microsoft, ASM International y STERIS, 0,48). Fuera de muestra el silhouette medio es 0,28 y los grupos se repiten de un año a otro en 9 de 10 años.
+- **Riesgo de la cartera.** El bloque de EEUU es el 76 % del peso con precio diario y el 89 % del riesgo. ASM International pesa un 8 % y aporta un 19 % del riesgo. La volatilidad prevista de la cartera a 21 sesiones se equivoca de media 4,33 puntos desde 2019, frente a 5,53 sin modelo.
 - Los fondos con precio manual no entran en los modelos porque no tienen precio diario.
 
-Los modelos se reentrenan al arrancar la app (o con `python -m src.model`) y se guardan en `models/`.
+Los modelos se reentrenan al arrancar la app (o con `python -m src.model`) y el de volatilidad se guarda en `models/volatilidad.joblib`.
 
 El modelo da una estimación de riesgo y no una recomendación de inversión.
 

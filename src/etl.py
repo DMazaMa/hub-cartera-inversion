@@ -15,10 +15,17 @@ ficheros_privados = ["operaciones.csv", "precios_manuales.csv"]
 
 clases_fiscal = ["Acción", "ETF"]
 euros_fxe = 92
+anios_modelo = 22
 indices = {
     "MSCI World (URTH)": "URTH",
     "S&P 500 (SPY)": "SPY",
     "MSCI España (EWP)": "EWP",
+}
+series_mercado = {
+    "sp500": "SPY",
+    "europa": "FEZ",
+    "vix_corto": "VIXY",
+    "vix_medio": "VIXM",
 }
 
 
@@ -92,9 +99,9 @@ def leer_activos(validos: pd.DataFrame = None) -> pd.DataFrame:
 
 
 def descargar_precios(
-    ticker: str, clase: str = "ETF", mercado: str = "BME"
+    ticker: str, clase: str = "ETF", mercado: str = "BME", anios: int = 5
 ) -> pd.DataFrame:
-    inicio = (pd.Timestamp.today() - pd.DateOffset(years=5)).strftime("%Y-%m-%d")
+    inicio = (pd.Timestamp.today() - pd.DateOffset(years=anios)).strftime("%Y-%m-%d")
     if clase == "Acción":
         url = url_fiscal + "v3/company/stock-prices?ticker={}&exchange={}".format(
             ticker, mercado
@@ -119,7 +126,7 @@ def descargar_precios(
 
 
 def descargar_cambio() -> pd.DataFrame:
-    cambio = descargar_precios("FXE")
+    cambio = descargar_precios("FXE", anios=anios_modelo)
     cambio["cambio"] = cambio["precio"] / euros_fxe
     return cambio[["fecha", "cambio"]]
 
@@ -148,6 +155,35 @@ def descargar_precios_cartera(
             tablas.append(pasar_a_euros(precios, cambio))
     precios = pd.concat(tablas, ignore_index=True)
     precios.to_csv(DATA_DIR / "precios_fiscal.csv", index=False)
+    return precios
+
+
+def descargar_precios_modelo(
+    activos: pd.DataFrame, cambio: pd.DataFrame
+) -> pd.DataFrame:
+    tablas = []
+    for i in range(len(activos)):
+        if activos.loc[i, "clase"] in clases_fiscal:
+            precios = descargar_precios(
+                activos.loc[i, "ticker"],
+                activos.loc[i, "clase"],
+                activos.loc[i, "mercado"],
+                anios_modelo,
+            )
+            tablas.append(pasar_a_euros(precios, cambio))
+    precios = pd.concat(tablas, ignore_index=True)
+    precios.to_csv(DATA_DIR / "precios_modelo.csv", index=False)
+    return precios
+
+
+def descargar_mercado() -> pd.DataFrame:
+    tablas = []
+    for nombre in series_mercado.keys():
+        precios = descargar_precios(series_mercado[nombre], anios=anios_modelo)
+        precios["ticker"] = nombre
+        tablas.append(precios)
+    precios = pd.concat(tablas, ignore_index=True)
+    precios.to_csv(DATA_DIR / "mercado.csv", index=False)
     return precios
 
 
@@ -339,7 +375,7 @@ def descargar_multiplos(ticker: str, exchange: str = "BME") -> pd.DataFrame:
 def descargar_resultados(ticker: str, exchange: str = "BME") -> pd.DataFrame:
     trimestres = pedir_estado(ticker, exchange, "income-statement", "quarterly")
     filas = []
-    for periodo in trimestres[:4]:
+    for periodo in trimestres:
         valores = periodo["metricsValues"]
         fila = {
             "trimestre": "T"
@@ -694,6 +730,8 @@ def fichero_operaciones() -> str:
 def descargar_datos(activos: pd.DataFrame) -> None:
     cambio = descargar_cambio()
     descargar_precios_cartera(activos, cambio)
+    descargar_precios_modelo(activos, cambio)
+    descargar_mercado()
     descargar_indices(cambio)
     descargar_datos_fiscal(activos)
 

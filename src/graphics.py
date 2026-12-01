@@ -290,10 +290,31 @@ def grafico_volatilidad(prediccion: pd.DataFrame, nombre: str) -> go.Figure:
     fig.add_trace(
         go.Scatter(
             x=prediccion["fecha"],
+            y=prediccion["superior"],
+            mode="lines",
+            line=dict(width=0),
+            hoverinfo="skip",
+            showlegend=False,
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=prediccion["fecha"],
+            y=prediccion["inferior"],
+            mode="lines",
+            line=dict(width=0),
+            fill="tonexty",
+            fillcolor="rgba(154, 154, 148, 0.25)",
+            name="Rango 80 %",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=prediccion["fecha"],
             y=prediccion["vol_futura"],
             mode="lines",
-            line=dict(color=negro, width=2),
-            name="Volatilidad real del mes siguiente",
+            line=dict(color=negro, width=1.5),
+            name="Volatilidad real de las 21 sesiones siguientes",
         )
     )
     fig.add_trace(
@@ -301,12 +322,75 @@ def grafico_volatilidad(prediccion: pd.DataFrame, nombre: str) -> go.Figure:
             x=prediccion["fecha"],
             y=prediccion["prediccion"],
             mode="lines",
-            line=dict(color=gris, dash="dash"),
-            name="Predicción del modelo",
+            line=dict(color=gris, width=1.5),
+            name="Predicción",
         )
     )
     fig.update_layout(
-        title="Volatilidad prevista de " + nombre + " (periodo de test)",
+        title="Volatilidad prevista y real de " + nombre,
+        yaxis_title="Volatilidad anual (%)",
+        legend=dict(orientation="h", y=-0.15),
+        margin=dict(l=40, r=20, t=60, b=40),
+    )
+    return estilo(fig)
+
+
+def grafico_riesgo(riesgo: pd.DataFrame) -> go.Figure:
+    df = riesgo.sort_values("riesgo")
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=df["peso_diario"],
+            y=df["nombre"],
+            orientation="h",
+            marker_color=gris,
+            name="Peso (%)",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=df["riesgo"],
+            y=df["nombre"],
+            orientation="h",
+            marker_color=negro,
+            name="Riesgo aportado (%)",
+        )
+    )
+    fig.update_layout(
+        title="Peso y riesgo aportado por activo",
+        barmode="group",
+        xaxis_title="%",
+        height=450,
+        legend=dict(orientation="h", y=-0.15),
+        margin=dict(l=40, r=20, t=60, b=40),
+    )
+    return estilo(fig)
+
+
+def grafico_riesgo_cartera(riesgo: pd.DataFrame) -> go.Figure:
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=riesgo["fecha"],
+            y=riesgo["real"],
+            mode="lines+markers",
+            line=dict(color=negro, width=1.5),
+            marker=dict(size=4),
+            name="Real",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=riesgo["fecha"],
+            y=riesgo["prevista"],
+            mode="lines+markers",
+            line=dict(color=gris, width=1.5),
+            marker=dict(size=4),
+            name="Prevista",
+        )
+    )
+    fig.update_layout(
+        title="Volatilidad de la cartera en las 21 sesiones siguientes",
         yaxis_title="Volatilidad anual (%)",
         legend=dict(orientation="h", y=-0.15),
         margin=dict(l=40, r=20, t=60, b=40),

@@ -17,7 +17,9 @@ from src.graphics import grafico_historico, grafico_pesos, grafico_plusvalias
 from src.graphics import grafico_correlaciones, grafico_grupos
 from src.graphics import grafico_deuda, grafico_silhouette, grafico_volatilidad
 from src.graphics import grafico_multiplo, grafico_operaciones
-from src.model import agrupar_activos, entrenar_modelos, predecir_volatilidad
+from src.graphics import grafico_riesgo, grafico_riesgo_cartera
+from src.model import agrupar_activos, entrenar_modelos, riesgo_cartera
+from src.model import validar_riesgo_cartera
 
 try:
     recuperar_datos_privados()
@@ -26,6 +28,7 @@ except Exception as error:
 actualizar_datos(fichero_operaciones())
 entrenar_modelos()
 agrupar_activos()
+validar_riesgo_cartera()
 
 tipos_noticia = {
     "financing": "Financiación",
@@ -392,8 +395,13 @@ def seccion_cartera(
     correlaciones: pd.DataFrame,
     silhouette: pd.DataFrame,
     perfiles: pd.DataFrame,
+    riesgo: pd.DataFrame,
+    vol_cartera: float,
+    historico: pd.DataFrame,
+    validacion: pd.DataFrame,
     fecha: str,
 ) -> html.Div:
+    riesgo = riesgo.merge(grupos[["ticker", "grupo"]], on="ticker")
     lista_grupos = []
     for grupo in sorted(grupos["grupo"].unique()):
         df = grupos[grupos["grupo"] == grupo]
@@ -404,13 +412,33 @@ def seccion_cartera(
             for j in range(i + 1, len(tickers)):
                 suma = suma + correlaciones.loc[tickers[i], tickers[j]]
                 pares = pares + 1
+        texto = ""
         if pares > 0:
-            texto = " (correlación media " + formato(suma / pares, "") + ")"
-        else:
-            texto = ""
+            texto = " · correlación media " + formato(suma / pares, "")
+        df_riesgo = riesgo[riesgo["grupo"] == grupo]
+        texto = (
+            texto
+            + " · "
+            + formato(df_riesgo["peso_diario"].sum(), " %")
+            + " del peso y "
+            + formato(df_riesgo["riesgo"].sum(), " %")
+            + " del riesgo"
+        )
         lista_grupos.append(
             html.Li(children=[html.B(grupo + ": "), ", ".join(df["nombre"]) + texto])
         )
+
+    suma_riesgos = (riesgo["peso_diario"] / 100 * riesgo["vol_prevista"]).sum()
+    con_real = historico.dropna(subset=["real"])
+    error = (con_real["real"] - con_real["prevista"]).abs().mean()
+    error_ingenuo = (con_real["real"] - con_real["ingenua"]).abs().mean()
+    mismos = (validacion["estabilidad"] == 1).sum()
+    tarjetas_riesgo = [
+        tarjeta("Volatilidad prevista 21 sesiones", formato(vol_cartera, " %")),
+        tarjeta("Sin diversificar", formato(suma_riesgos, " %")),
+        tarjeta("Ratio de diversificación", formato(suma_riesgos / vol_cartera, "x")),
+        tarjeta("Error medio desde 2019", formato(error, " p.p.")),
+    ]
 
     noticias_cartera = []
     for i in range(len(posiciones)):
@@ -453,10 +481,21 @@ def seccion_cartera(
                     html.P(
                         children=[
                             "Clustering jerárquico sobre 1 - correlación de las"
-                            " rentabilidades semanales (5 años). Número de grupos"
-                            " elegido por silhouette ("
+                            " rentabilidades semanales en euros (5 años). Número de"
+                            " grupos elegido por silhouette ("
                             + formato(silhouette["silhouette"].max(), "")
-                            + "). Excluidos los fondos sin precio diario."
+                            + "). Validación desde "
+                            + str(validacion["anio"].min())
+                            + ": grupos de cada año comparados con los 3 años"
+                            " siguientes, silhouette fuera de muestra de "
+                            + formato(validacion["silhouette_fuera"].mean(), "")
+                            + " y mismos grupos que el año anterior en "
+                            + str(mismos)
+                            + " de "
+                            + str(len(validacion) - 1)
+                            + " años. Riesgo aportado con la volatilidad prevista"
+                            " de cada activo. Excluidos los fondos sin precio"
+                            " diario."
                         ],
                         className="nota",
                     ),
@@ -464,6 +503,21 @@ def seccion_cartera(
                 ],
                 className="bloque",
             ),
+            html.Div(children=tarjetas_riesgo, className="metricas"),
+            grafica(grafico_riesgo(riesgo), "figura_riesgo"),
+            html.P(
+                children=[
+                    "Volatilidad prevista de la cartera: volatilidad prevista de"
+                    " cada activo y correlaciones de los 5 años anteriores, con los"
+                    " pesos actuales. Error medio mes a mes desde 2019: "
+                    + formato(error, " p.p.")
+                    + " (sin modelo, repitiendo la del mes anterior: "
+                    + formato(error_ingenuo, " p.p.")
+                    + ")."
+                ],
+                className="nota",
+            ),
+            grafica(grafico_riesgo_cartera(historico), "figura_riesgo_cartera"),
             grafica(
                 grafico_correlaciones(correlaciones, grupos), "figura_correlaciones"
             ),
@@ -736,8 +790,13 @@ def seccion_ficha(posiciones: pd.DataFrame, fecha: str) -> html.Div:
                     html.H3(children=["Modelo de volatilidad"]),
                     html.P(
                         children=[
-                            "ElasticNet. Variables: volatilidad de 5, 21 y 63 sesiones."
+                            "Regresión lineal sobre todos los activos a la vez."
+                            " Variables: volatilidad del activo de 5 a 504 sesiones,"
+                            " saltos, caídas, volatilidad del S&P 500 y del Euro"
+                            " Stoxx, futuros del VIX y fechas de resultados."
                             " Objetivo: volatilidad de las 21 sesiones siguientes."
+                            " Validación mes a mes desde 2019 entrenando solo con"
+                            " datos anteriores. Precios en euros desde 2005."
                         ],
                         className="nota",
                     ),
@@ -770,6 +829,10 @@ def crear_layout() -> html.Div:
     silhouette = leer_csv("silhouette.csv")
     correlaciones = pd.read_csv(DATA_DIR / "correlaciones.csv", index_col=0)
     grupos = leer_csv("grupos.csv")
+    volatilidad = leer_csv("volatilidad.csv")
+    riesgo, vol_cartera = riesgo_cartera(posiciones, volatilidad, correlaciones)
+    historico = leer_csv("riesgo_cartera.csv")
+    validacion = leer_csv("validacion_grupos.csv")
     perfiles = leer_csv("perfiles.csv")
     perfiles = perfiles.merge(posiciones[["isin", "nombre"]], on="isin")
     grupos = grupos.merge(posiciones[["ticker", "nombre"]], on="ticker")
@@ -829,6 +892,10 @@ def crear_layout() -> html.Div:
                         correlaciones,
                         silhouette,
                         perfiles,
+                        riesgo,
+                        vol_cartera,
+                        historico,
+                        validacion,
                         fecha,
                     ),
                     seccion_rentabilidad(evolucion, fecha),
@@ -1041,28 +1108,38 @@ def actualizar_modelo(isin):
         return (go.Figure(data=[], layout={}), {"display": "none"}, [aviso])
     else:
         ticker = posicion["ticker"]
-        precios = leer_csv("precios.csv")
-        serie = precios[precios["ticker"] == ticker]
+        volatilidad = leer_csv("volatilidad.csv")
+        volatilidad = volatilidad[volatilidad["ticker"] == ticker]
         metricas = leer_csv("metricas_modelos.csv")
         resultado = metricas[metricas["ticker"] == ticker].iloc[0]
-
-        prediccion = predecir_volatilidad(serie, ticker)
-        prevista = prediccion["prediccion"].iloc[-1]
-        actual = prediccion["vol_21"].iloc[-1]
-        test = prediccion[prediccion["fecha"] >= resultado["inicio_test"]]
+        ultima = volatilidad.iloc[-1]
+        rango = (
+            formato(ultima["inferior"], "") + " - " + formato(ultima["superior"], " %")
+        )
 
         datos = [
-            tarjeta("Volatilidad 21 sesiones", formato(actual, " %")),
+            tarjeta("Volatilidad 21 sesiones", formato(ultima["volatilidad"], " %")),
             tarjeta(
                 "Prevista 21 sesiones",
-                formato(prevista, " %"),
-                clase_signo(actual - prevista),
+                formato(ultima["prediccion"], " %"),
+                clase_signo(ultima["volatilidad"] - ultima["prediccion"]),
             ),
+            tarjeta("Rango 80 %", rango),
             tarjeta("Error medio (MAE)", formato(resultado["mae"], " p.p.")),
             tarjeta("Error sin modelo", formato(resultado["mae_ingenuo"], " p.p.")),
-            tarjeta("R² en test", formato(resultado["r2"], "")),
+            tarjeta("Acierto subida o bajada", formato(resultado["acierto"], " %")),
+            html.P(
+                children=[
+                    "Validación desde 2019: R² de "
+                    + formato(resultado["r2"], "")
+                    + " y volatilidad real dentro del rango en el "
+                    + formato(resultado["cobertura"], " %")
+                    + " de los días."
+                ],
+                className="nota",
+            ),
         ]
-        fig = grafico_volatilidad(test, posicion["nombre"])
+        fig = grafico_volatilidad(volatilidad, posicion["nombre"])
         return (fig, {"display": "block"}, datos)
 
 
@@ -1114,7 +1191,8 @@ def actualizar_valoracion(isin):
     financieros_tabla = tabla(["Últimos 12 meses", "Valor"], filas)
 
     resultados = leer_csv("resultados.csv")
-    resultados = resultados[resultados["ticker"] == ticker].reset_index(drop=True)
+    resultados = resultados[resultados["ticker"] == ticker].head(4)
+    resultados = resultados.reset_index(drop=True)
     filas = []
     for i in range(len(resultados)):
         fecha = resultados.loc[i, "fecha"]
