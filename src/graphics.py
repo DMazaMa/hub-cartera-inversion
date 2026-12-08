@@ -2,11 +2,12 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-negro = "#0b0b0c"
-gris = "#9a9a94"
-verde = "#1a7f4b"
-rojo = "#b42318"
-fondo = "#fbfbf9"
+negro = "#16233b"
+gris = "#8a94a3"
+verde = "#1d7a4c"
+rojo = "#b3261e"
+fondo = "#ffffff"
+rejilla = "#e7ebf0"
 
 colores_grupos = [
     negro,
@@ -20,16 +21,26 @@ colores_grupos = [
 ]
 
 colores_pie = [
-    "#0b0b0c",
-    "#2e2e2c",
-    "#4a4a46",
-    "#66665f",
-    "#808079",
-    "#9a9a94",
-    "#b3b1ab",
-    "#c9c7c0",
-    "#dcdad3",
-    "#ebe9e3",
+    "#16233b",
+    "#24395d",
+    "#2c5c9a",
+    "#4a74a3",
+    "#6b90b7",
+    "#8eacca",
+    "#b2c7dc",
+    "#2f7f86",
+    "#6ab4b9",
+    "#8a6d1f",
+    "#c7a85d",
+    "#5b4a8a",
+    "#9485bd",
+    "#1d7a4c",
+    "#6fb08b",
+    "#8a94a3",
+    "#b9c0ca",
+    "#3d4a5c",
+    "#d3dfec",
+    "#e3e7ed",
 ]
 
 
@@ -41,8 +52,8 @@ def estilo(fig: go.Figure) -> go.Figure:
         paper_bgcolor=fondo,
         plot_bgcolor=fondo,
     )
-    fig.update_xaxes(gridcolor="#e6e4de", zeroline=False, linecolor=negro)
-    fig.update_yaxes(gridcolor="#e6e4de", zeroline=False)
+    fig.update_xaxes(gridcolor=rejilla, zeroline=False, linecolor="#b9c0ca")
+    fig.update_yaxes(gridcolor=rejilla, zeroline=False)
     return fig
 
 
@@ -450,7 +461,7 @@ def grafico_correlaciones(
             y=nombres,
             zmin=0,
             zmax=1,
-            colorscale=[[0, "#f3f2ee"], [1, negro]],
+            colorscale=[[0, "#f5f7fa"], [1, negro]],
             text=matriz.round(2).values,
             texttemplate="%{text}",
         )

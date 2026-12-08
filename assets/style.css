@@ -1,11 +1,26 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap");
 
+:root {
+    --tinta: #16233b;
+    --tinta-oscura: #0f1a2d;
+    --fondo: #eef1f5;
+    --superficie: #ffffff;
+    --linea: #d6dce4;
+    --linea-suave: #e7ebf0;
+    --texto: #1c2738;
+    --secundario: #5a6575;
+    --acento: #2c5c9a;
+    --verde: #1d7a4c;
+    --rojo: #b3261e;
+}
+
 body {
     margin: 0px;
-    background-color: #f3f2ee;
-    color: #0b0b0c;
+    background-color: var(--fondo);
+    color: var(--texto);
     font-family: "Inter Tight", Arial, sans-serif;
-    font-size: 15px;
+    font-size: 14px;
+    line-height: 1.45;
     font-variant-numeric: tabular-nums;
 }
 
@@ -13,17 +28,29 @@ h1, h2, h3, p {
     margin: 0px;
 }
 
+a {
+    color: var(--acento);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+}
+
 .positivo {
-    color: #1a7f4b;
+    color: var(--verde);
 }
 
 .negativo {
-    color: #b42318;
+    color: var(--rojo);
 }
 
 .barra {
-    background-color: #0b0b0c;
-    color: #f3f2ee;
+    background-color: var(--tinta);
+    color: #ffffff;
 }
 
 .barra-dentro {
@@ -33,44 +60,47 @@ h1, h2, h3, p {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px 32px;
 }
 
 .marca {
-    font-size: 20px;
+    font-size: 17px;
     font-weight: 600;
+    letter-spacing: -0.2px;
 }
 
 .menu {
     display: flex;
+    flex: 1 1 auto;
     overflow-x: auto;
 }
 
 .pestana {
-    background-color: #0b0b0c;
-    color: #9a9a94;
+    background-color: transparent;
+    color: #aab4c3;
     border: none;
-    border-bottom: 2px solid #0b0b0c;
-    height: 64px;
+    border-bottom: 2px solid transparent;
+    height: 60px;
     padding: 0px 14px;
     font-family: "Inter Tight", Arial, sans-serif;
-    font-size: 15px;
+    font-size: 14px;
+    font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
 }
 
 .pestana:hover {
-    color: #f3f2ee;
+    color: #ffffff;
 }
 
 .activa {
-    color: #f3f2ee;
-    border-bottom: 2px solid #f3f2ee;
+    color: #ffffff;
+    border-bottom: 2px solid #ffffff;
 }
 
 .cinta {
-    border-top: 1px solid #2a2a28;
-    color: #9a9a94;
+    background-color: var(--tinta-oscura);
+    color: #aab4c3;
     font-size: 13px;
     overflow-x: auto;
     white-space: nowrap;
@@ -79,31 +109,31 @@ h1, h2, h3, p {
 .cinta-dentro {
     max-width: 1320px;
     margin: 0px auto;
-    padding: 9px 32px;
+    padding: 8px 32px;
 }
 
 .cinta-dentro span {
-    margin-right: 32px;
+    margin-right: 28px;
 }
 
 .cinta .positivo {
-    color: #4cc38a;
+    color: #63d39b;
 }
 
 .cinta .negativo {
-    color: #f07b6f;
+    color: #ff8f85;
 }
 
 .contenido {
     max-width: 1320px;
     margin: 0px auto;
-    padding: 48px 32px 64px 32px;
+    padding: 36px 32px 64px 32px;
 }
 
 .seccion {
     display: flex;
     flex-direction: column;
-    gap: 32px;
+    gap: 24px;
 }
 
 .oculta {
@@ -116,70 +146,89 @@ h1, h2, h3, p {
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid #0b0b0c;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--linea);
 }
 
 .titular h2 {
-    font-size: 30px;
+    font-size: 28px;
     font-weight: 600;
+    letter-spacing: -0.4px;
+    color: var(--tinta);
 }
 
 .fecha-datos {
     font-size: 13px;
-    color: #6b6b66;
+    color: var(--secundario);
 }
 
 h3 {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 600;
+    color: var(--tinta);
 }
 
 .bloque {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
 }
 
 .nota {
-    font-size: 14px;
-    color: #6b6b66;
+    font-size: 13px;
+    color: var(--secundario);
+    max-width: 920px;
 }
 
 .metricas {
     display: flex;
     flex-wrap: wrap;
-    border-bottom: 1px solid #e2e0da;
+    background-color: var(--superficie);
+    border: 1px solid var(--linea);
+    border-radius: 6px;
 }
 
 .metrica {
     flex: 1 1 170px;
-    padding: 18px 20px 20px 0px;
+    padding: 16px 20px;
+    border-right: 1px solid var(--linea-suave);
+}
+
+.metrica:last-child {
+    border-right: none;
 }
 
 .metrica p {
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #6b6b66;
-    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--secundario);
+    margin-bottom: 4px;
 }
 
 .metrica h3 {
-    font-size: 24px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+}
+
+.metricas .nota {
+    flex: 1 1 100%;
+    padding: 12px 20px;
+    border-top: 1px solid var(--linea-suave);
+}
+
+.panel,
+.grafica,
+.tabla {
+    background-color: var(--superficie);
+    border: 1px solid var(--linea);
+    border-radius: 6px;
 }
 
 .panel {
-    background-color: #fbfbf9;
-    border: 1px solid #e2e0da;
-    border-radius: 2px;
     padding: 20px;
 }
 
 .grafica {
-    background-color: #fbfbf9;
-    border: 1px solid #e2e0da;
-    border-radius: 2px;
     padding: 12px;
 }
 
@@ -188,7 +237,7 @@ h3 {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
-    gap: 32px;
+    gap: 24px;
 }
 
 .columna-ancha {
@@ -209,9 +258,6 @@ h3 {
 
 .tabla {
     overflow-x: auto;
-    background-color: #fbfbf9;
-    border: 1px solid #e2e0da;
-    border-radius: 2px;
 }
 
 .tabla table {
@@ -223,17 +269,23 @@ h3 {
 .tabla th {
     text-align: right;
     font-size: 12px;
-    color: #6b6b66;
-    padding: 10px 8px;
-    border-bottom: 1px solid #0b0b0c;
+    font-weight: 600;
+    color: var(--secundario);
+    background-color: #f6f8fb;
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--linea);
     white-space: nowrap;
 }
 
 .tabla td {
     text-align: right;
-    padding: 9px 8px;
-    border-bottom: 1px solid #e2e0da;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--linea-suave);
     white-space: nowrap;
+}
+
+.tabla tr:last-child td {
+    border-bottom: none;
 }
 
 .tabla th:first-child,
@@ -241,45 +293,52 @@ h3 {
     text-align: left;
 }
 
-.tabla tr:hover {
-    background-color: #f0efea;
+.tabla tr:hover td {
+    background-color: #f3f6fa;
 }
 
 .etiqueta-manual {
     font-size: 12px;
-    color: #6b6b66;
+    color: var(--secundario);
 }
 
 .boton {
-    background-color: #0b0b0c;
-    color: #f3f2ee;
-    border: 1px solid #0b0b0c;
-    border-radius: 2px;
-    height: 38px;
-    padding: 0px 18px;
+    background-color: var(--tinta);
+    color: #ffffff;
+    border: 1px solid var(--tinta);
+    border-radius: 6px;
+    height: 36px;
+    padding: 0px 16px;
     font-family: "Inter Tight", Arial, sans-serif;
     font-size: 14px;
+    font-weight: 500;
     cursor: pointer;
 }
 
+.boton:hover {
+    background-color: var(--acento);
+    border-color: var(--acento);
+}
+
 .boton-secundario {
-    background-color: #fbfbf9;
-    color: #0b0b0c;
-    border: 1px solid #cfcdc6;
+    background-color: var(--superficie);
+    color: var(--tinta);
+    border: 1px solid var(--linea);
 }
 
 .boton-secundario:hover {
-    border: 1px solid #0b0b0c;
+    background-color: var(--superficie);
+    border: 1px solid var(--tinta);
 }
 
 .mensaje {
-    font-size: 14px;
-    color: #b42318;
+    font-size: 13px;
+    color: var(--rojo);
 }
 
 .selector-columnas summary {
-    font-size: 14px;
-    color: #6b6b66;
+    font-size: 13px;
+    color: var(--secundario);
     cursor: pointer;
     margin-bottom: 8px;
 }
@@ -292,55 +351,55 @@ h3 {
 }
 
 .filtros p {
-    font-size: 14px;
-    color: #6b6b66;
+    font-size: 13px;
+    color: var(--secundario);
 }
 
 .desplegable {
-    width: 240px;
+    width: 260px;
     font-size: 14px;
 }
 
 .campo {
-    height: 38px;
+    height: 36px;
     width: 140px;
     padding: 0px 12px;
-    border: 1px solid #cfcdc6;
-    border-radius: 2px;
+    border: 1px solid var(--linea);
+    border-radius: 6px;
     font-family: "Inter Tight", Arial, sans-serif;
     font-size: 14px;
 }
 
 .casillas label {
     margin-right: 14px;
-    font-size: 14px;
+    font-size: 13px;
 }
 
 .casillas input {
-    accent-color: #0b0b0c;
+    accent-color: var(--tinta);
     margin-right: 6px;
 }
 
 .aviso {
-    border-left: 3px solid #0b0b0c;
-    background-color: #fbfbf9;
+    border-left: 3px solid var(--acento);
+    background-color: var(--superficie);
     padding: 14px 18px;
 }
 
 .noticia {
-    padding: 18px 0px;
-    border-bottom: 1px solid #e2e0da;
+    padding: 16px 0px;
+    border-bottom: 1px solid var(--linea);
 }
 
 .noticia-meta {
     font-size: 12px;
-    color: #6b6b66;
-    margin-bottom: 6px;
+    color: var(--secundario);
+    margin-bottom: 4px;
 }
 
 .noticia a {
-    color: #0b0b0c;
-    font-size: 17px;
+    color: var(--tinta);
+    font-size: 16px;
     font-weight: 600;
     text-decoration: none;
 }
@@ -351,31 +410,33 @@ h3 {
 
 .noticia-resumen {
     font-size: 14px;
-    color: #6b6b66;
-    margin-top: 6px;
+    color: var(--secundario);
+    margin-top: 4px;
+    max-width: 920px;
 }
 
 .empresa {
     font-weight: 600;
+    color: var(--tinta);
     margin-top: 16px;
     padding-bottom: 8px;
-    border-bottom: 1px solid #0b0b0c;
+    border-bottom: 1px solid var(--linea);
 }
 
 .grupos {
     margin: 0px;
     padding-left: 18px;
-    line-height: 1.7;
+    line-height: 1.8;
 }
 
 .perfil {
-    max-width: 900px;
-    line-height: 1.5;
+    max-width: 920px;
+    line-height: 1.55;
 }
 
 .perfil-datos {
-    font-size: 14px;
-    color: #6b6b66;
+    font-size: 13px;
+    color: var(--secundario);
     margin-top: 8px;
 }
 
@@ -383,9 +444,9 @@ h3 {
     max-width: 1320px;
     margin: 0px auto;
     padding: 24px 32px 40px 32px;
-    border-top: 1px solid #e2e0da;
+    border-top: 1px solid var(--linea);
     font-size: 13px;
-    color: #6b6b66;
+    color: var(--secundario);
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -410,7 +471,7 @@ h3 {
     }
 
     .contenido {
-        padding: 28px 16px 48px 16px;
+        padding: 24px 16px 48px 16px;
     }
 
     .titular h2 {
@@ -419,10 +480,12 @@ h3 {
 
     .metrica {
         flex: 1 1 140px;
+        border-right: none;
+        border-bottom: 1px solid var(--linea-suave);
     }
 
     .metrica h3 {
-        font-size: 22px;
+        font-size: 20px;
     }
 
     .desplegable {
