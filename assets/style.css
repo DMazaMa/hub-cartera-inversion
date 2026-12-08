@@ -492,3 +492,27 @@ h3 {
         width: 100%;
     }
 }
+
+.subida {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0px;
+}
+
+.boton-barra {
+    background-color: transparent;
+    border: 1px solid #5d6b82;
+}
+
+.boton-barra:hover {
+    background-color: #ffffff;
+    border-color: #ffffff;
+    color: var(--tinta);
+}
+
+.subida .mensaje {
+    color: #ffb4ab;
+    font-size: 12px;
+    max-width: 300px;
+}

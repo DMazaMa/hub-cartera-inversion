@@ -83,9 +83,13 @@ Los extractos reales van en `data/privado/`, que está en el `.gitignore`.
 
 ## Guardado de las operaciones
 
-Cada extracto que se sube desde la app se suma a las operaciones que ya había, quitando las repetidas. Las operaciones y los precios metidos a mano se guardan en `data/privado/` y, además, en un repositorio privado de GitHub a través de su API. Así no se pierden cuando Render reinicia la app, que en el plan gratuito pasa cada vez que se duerme. Este repositorio es público, así que los datos personales nunca se guardan aquí.
+La cartera se sube en cualquier momento con el botón **Subir cartera** de la barra superior (Excel o CSV con las columnas Fecha, Tipo, ISIN, Activo, Titulos, Precio y Comision). Cada extracto se suma a las operaciones que ya había, quitando las repetidas, y se guarda en tres sitios:
 
-Para activarlo hacen falta dos variables de entorno: `GITHUB_TOKEN` (un token con permiso de lectura y escritura sobre el contenido del repositorio privado) y `GITHUB_REPO_DATOS` (por ejemplo, `usuario/hub-cartera-datos`). Sin ellas, los datos se guardan solo en el disco del servidor.
+- En el servidor, en `data/privado/`, que no se sube al repositorio.
+- En el navegador, con un `dcc.Store` de tipo `local`. Si Render reinicia la app (en el plan gratuito pasa cada vez que se duerme), al volver a abrirla el navegador manda la cartera guardada, la app la recalcula y recarga la página. Así la cartera sigue ahí en las siguientes sesiones sin configurar nada.
+- En un repositorio privado de GitHub a través de su API, si está configurado. Sirve para tener la misma cartera en varios dispositivos. Este repositorio es público, así que los datos personales nunca se guardan aquí.
+
+Para el repositorio de GitHub hacen falta dos variables de entorno: `GITHUB_TOKEN` (un token con permiso de lectura y escritura sobre el contenido del repositorio privado) y `GITHUB_REPO_DATOS` (por ejemplo, `usuario/hub-cartera-datos`). Sin ellas, la cartera se guarda en el servidor y en el navegador.
 
 ## Pipeline de procesamiento
 
@@ -211,7 +215,7 @@ python -m src.etl
 python -m src.model
 ```
 
-Para cargar otra cartera, se sube el Excel de operaciones desde la página de inicio. Se guarda en `data/privado/`, que no se sube al repositorio, y en el repositorio privado de GitHub si está configurado.
+Para cargar otra cartera, se sube el Excel de operaciones con el botón Subir cartera de la barra superior. Se guarda en `data/privado/`, que no se sube al repositorio, y en el repositorio privado de GitHub si está configurado.
 
 ## Despliegue
 

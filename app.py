@@ -295,30 +295,10 @@ def seccion_inicio(
             grafica(grafico_evolucion(evolucion), "figura_evolucion"),
             html.Div(
                 children=[
-                    html.Div(
-                        children=[
-                            html.H3(children=["Noticias"]),
-                            html.Div(children=lista_noticias(noticias, 4)),
-                        ],
-                        className="bloque columna-ancha",
-                    ),
-                    html.Div(
-                        children=[
-                            html.H3(children=["Actualizar cartera"]),
-                            dcc.Upload(
-                                children=[
-                                    html.Button(
-                                        children=["Subir Excel"], className="boton"
-                                    )
-                                ],
-                                id="subir_extracto",
-                            ),
-                            html.P(id="mensaje_subida", className="mensaje"),
-                        ],
-                        className="panel bloque columna-estrecha",
-                    ),
+                    html.H3(children=["Noticias"]),
+                    html.Div(children=lista_noticias(noticias, 4)),
                 ],
-                className="dos-columnas",
+                className="bloque",
             ),
         ],
         id="seccion_inicio",
@@ -861,6 +841,8 @@ def crear_layout() -> html.Div:
     return html.Div(
         children=[
             dcc.Location(id="url", refresh=True),
+            dcc.Location(id="url_restaurar", refresh=True),
+            dcc.Store(id="cartera_guardada", storage_type="local"),
             html.Div(
                 children=[
                     html.Div(
@@ -871,6 +853,21 @@ def crear_layout() -> html.Div:
                                 className="marca",
                             ),
                             html.Div(children=botones, id="menu", className="menu"),
+                            html.Div(
+                                children=[
+                                    dcc.Upload(
+                                        children=[
+                                            html.Button(
+                                                children=["Subir cartera"],
+                                                className="boton boton-barra",
+                                            )
+                                        ],
+                                        id="subir_extracto",
+                                    ),
+                                    html.P(id="mensaje_subida", className="mensaje"),
+                                ],
+                                className="subida",
+                            ),
                         ],
                         className="barra-dentro",
                     ),
@@ -1305,10 +1302,23 @@ def actualizar_noticias(isin):
         return ([], [aviso], {"display": "none"})
 
 
+def datos_privados() -> dict:
+    guardados = {"operaciones": [], "precios": []}
+    for clave, fichero in [
+        ["operaciones", "operaciones.csv"],
+        ["precios", "precios_manuales.csv"],
+    ]:
+        if (DATA_DIR / "privado" / fichero).exists():
+            df = pd.read_csv(DATA_DIR / "privado" / fichero).fillna("")
+            guardados[clave] = df.to_dict("records")
+    return guardados
+
+
 @app.callback(
     Output("url", "href"),
     Output("mensaje_subida", "children"),
     Output("mensaje_precio", "children"),
+    Output("cartera_guardada", "data"),
     Input("subir_extracto", "contents"),
     Input("boton_precio", "n_clicks"),
     State("subir_extracto", "filename"),
@@ -1333,29 +1343,53 @@ def actualizar_cartera(contenido, n_precio, nombre_fichero, isin, precio):
                 "No se ha podido leer el fichero. Tiene que ser un Excel o CSV con"
                 " las columnas Fecha, Tipo, ISIN, Activo, Titulos, Precio y Comision.",
                 "",
+                no_update,
             )
         temporal.unlink()
         if len(validos) == 0:
-            return (no_update, "El fichero no tiene ninguna operación válida.", "")
+            return (
+                no_update,
+                "El fichero no tiene ninguna operación válida.",
+                "",
+                no_update,
+            )
         try:
             acumular_operaciones(operaciones)
         except Exception:
-            return (
-                no_update,
-                "Las operaciones se han guardado en el servidor, pero no en GitHub.",
-                "",
-            )
+            print("No se han podido subir las operaciones a GitHub")
         calcular_datos(fichero_operaciones())
-        return (recarga, "", "")
+        return (recarga, "", "", datos_privados())
     else:
         if (precio is None) or (precio <= 0):
-            return (no_update, "", "Escribe un precio mayor que cero.")
+            return (no_update, "", "Escribe un precio mayor que cero.", no_update)
         try:
             guardar_precio_manual(isin, precio)
         except Exception:
-            return (no_update, "", "El precio no se ha podido guardar en GitHub.")
+            print("No se ha podido subir el precio a GitHub")
         calcular_datos(fichero_operaciones())
-        return (recarga, "", "")
+        return (recarga, "", "", datos_privados())
+
+
+@app.callback(
+    Output("url_restaurar", "href"),
+    Input("cartera_guardada", "data"),
+)
+def restaurar_cartera(guardada):
+    if guardada is None or len(guardada["operaciones"]) == 0:
+        return no_update
+    if len(datos_privados()["operaciones"]) == len(guardada["operaciones"]):
+        return no_update
+    privado = DATA_DIR / "privado"
+    privado.mkdir(exist_ok=True)
+    pd.DataFrame(guardada["operaciones"]).to_csv(
+        privado / "operaciones.csv", index=False
+    )
+    if len(guardada["precios"]) > 0:
+        pd.DataFrame(guardada["precios"]).to_csv(
+            privado / "precios_manuales.csv", index=False
+        )
+    calcular_datos(fichero_operaciones())
+    return "/?restaurado=" + str(pd.Timestamp.now().value)
 
 
 if __name__ == "__main__":
