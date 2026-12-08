@@ -21,6 +21,7 @@ from src.graphics import grafico_multiplo, grafico_operaciones
 from src.graphics import grafico_riesgo, grafico_riesgo_cartera
 from src.model import agrupar_activos, entrenar_modelos, riesgo_cartera
 from src.model import validar_riesgo_cartera
+from src.chat import responder
 
 
 def actualizar_todo() -> None:
@@ -843,6 +844,7 @@ def crear_layout() -> html.Div:
             dcc.Location(id="url", refresh=True),
             dcc.Location(id="url_restaurar", refresh=True),
             dcc.Store(id="cartera_guardada", storage_type="local"),
+            dcc.Store(id="historial_chat", storage_type="session", data=[]),
             html.Div(
                 children=[
                     html.Div(
@@ -916,6 +918,60 @@ def crear_layout() -> html.Div:
                     html.P(children=["Último cierre: " + fecha]),
                 ],
                 className="pie-pagina",
+            ),
+            html.Button(
+                children=["Consulta cartera"],
+                id="boton_consulta",
+                n_clicks=0,
+                className="boton-consulta",
+            ),
+            html.Div(
+                children=[
+                    html.Div(
+                        children=[
+                            html.H3(children=["Consulta cartera"]),
+                            html.Button(
+                                children=["Cerrar"],
+                                id="cerrar_consulta",
+                                n_clicks=0,
+                                className="boton-texto",
+                            ),
+                        ],
+                        className="consulta-cabecera",
+                    ),
+                    html.Div(id="mensajes_chat", className="mensajes"),
+                    dcc.Loading(
+                        children=[html.Div(id="estado_chat")],
+                        type="dot",
+                        color="#16233b",
+                    ),
+                    dcc.Textarea(
+                        id="pregunta",
+                        placeholder="Pregunta sobre tu cartera o sobre una empresa",
+                        maxLength=600,
+                        className="pregunta",
+                    ),
+                    html.Div(
+                        children=[
+                            html.P(
+                                children=[
+                                    "Responde con tu cartera y los datos de Fiscal AI."
+                                    " Solo preguntas de finanzas."
+                                ],
+                                className="nota",
+                            ),
+                            html.Button(
+                                children=["Enviar"],
+                                id="boton_enviar",
+                                n_clicks=0,
+                                className="boton",
+                            ),
+                        ],
+                        className="consulta-pie",
+                    ),
+                ],
+                id="panel_consulta",
+                className="consulta oculta",
             ),
         ]
     )
@@ -1390,6 +1446,73 @@ def restaurar_cartera(guardada):
         )
     calcular_datos(fichero_operaciones())
     return "/?restaurado=" + str(pd.Timestamp.now().value)
+
+
+@app.callback(
+    Output("panel_consulta", "className"),
+    Input("boton_consulta", "n_clicks"),
+    Input("cerrar_consulta", "n_clicks"),
+    prevent_initial_call=True,
+)
+def abrir_consulta(n_abrir, n_cerrar):
+    if ctx.triggered_id == "boton_consulta":
+        return "consulta"
+    return "consulta oculta"
+
+
+@app.callback(
+    Output("mensajes_chat", "children"),
+    Input("historial_chat", "data"),
+)
+def mostrar_chat(historial):
+    if historial is None or len(historial) == 0:
+        return [
+            html.P(
+                children=[
+                    "Por ejemplo: ¿qué peso tiene la tecnología en mi cartera?,"
+                    " ¿cuál es el P/E de ASML? o ¿qué noticias hay de Santander?"
+                ],
+                className="nota",
+            )
+        ]
+    burbujas = []
+    for mensaje in historial:
+        if mensaje["role"] == "user":
+            burbujas.append(
+                html.P(children=[mensaje["content"]], className="burbuja usuario")
+            )
+        else:
+            burbujas.append(
+                dcc.Markdown(children=mensaje["content"], className="burbuja asistente")
+            )
+    return burbujas
+
+
+@app.callback(
+    Output("historial_chat", "data"),
+    Output("pregunta", "value"),
+    Output("estado_chat", "children"),
+    Input("boton_enviar", "n_clicks"),
+    State("pregunta", "value"),
+    State("historial_chat", "data"),
+    prevent_initial_call=True,
+)
+def enviar_pregunta(n_enviar, pregunta, historial):
+    if pregunta is None or pregunta.strip() == "":
+        return (no_update, no_update, "")
+    if historial is None:
+        historial = []
+    historial = historial + [{"role": "user", "content": pregunta.strip()}]
+    try:
+        respuesta = responder(historial)
+    except Exception as error:
+        print("Error en la consulta:", error)
+        respuesta = (
+            "No se ha podido hacer la consulta. Comprueba que la variable"
+            " ANTHROPIC_API_KEY está configurada."
+        )
+    historial = historial + [{"role": "assistant", "content": respuesta}]
+    return (historial, "", "")
 
 
 if __name__ == "__main__":

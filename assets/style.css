@@ -516,3 +516,141 @@ h3 {
     font-size: 12px;
     max-width: 300px;
 }
+
+.boton-consulta {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 20;
+    height: 44px;
+    padding: 0px 20px;
+    background-color: var(--tinta);
+    color: #ffffff;
+    border: none;
+    border-radius: 22px;
+    font-family: "Inter Tight", Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0px 6px 18px rgba(22, 35, 59, 0.28);
+}
+
+.boton-consulta:hover {
+    background-color: var(--acento);
+}
+
+.consulta {
+    position: fixed;
+    right: 24px;
+    bottom: 80px;
+    z-index: 30;
+    width: 400px;
+    max-width: calc(100vw - 32px);
+    height: 560px;
+    max-height: calc(100vh - 120px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    box-sizing: border-box;
+    background-color: var(--superficie);
+    border: 1px solid var(--linea);
+    border-radius: 10px;
+    box-shadow: 0px 12px 32px rgba(22, 35, 59, 0.22);
+}
+
+.consulta.oculta {
+    display: none;
+}
+
+.consulta-cabecera,
+.consulta-pie {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.boton-texto {
+    background-color: transparent;
+    border: none;
+    color: var(--secundario);
+    font-family: "Inter Tight", Arial, sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.boton-texto:hover {
+    color: var(--tinta);
+}
+
+.mensajes {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 2px;
+}
+
+.burbuja {
+    max-width: 88%;
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.burbuja p {
+    margin: 0px 0px 6px 0px;
+}
+
+.burbuja p:last-child {
+    margin-bottom: 0px;
+}
+
+.burbuja ul,
+.burbuja ol {
+    margin: 4px 0px;
+    padding-left: 18px;
+}
+
+.usuario {
+    align-self: flex-end;
+    background-color: var(--tinta);
+    color: #ffffff;
+}
+
+.asistente {
+    align-self: flex-start;
+    background-color: #f3f6fa;
+    border: 1px solid var(--linea-suave);
+}
+
+.pregunta {
+    width: 100%;
+    height: 72px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid var(--linea);
+    border-radius: 6px;
+    font-family: "Inter Tight", Arial, sans-serif;
+    font-size: 14px;
+    resize: none;
+}
+
+.consulta-pie .nota {
+    font-size: 12px;
+}
+
+@media (max-width: 640px) {
+    .consulta {
+        right: 16px;
+        bottom: 76px;
+    }
+
+    .boton-consulta {
+        right: 16px;
+        bottom: 16px;
+    }
+}

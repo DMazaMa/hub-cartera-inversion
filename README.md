@@ -149,6 +149,18 @@ Los modelos se reentrenan en segundo plano al arrancar la app (o con `python -m 
 
 El modelo da una estimación de riesgo y no una recomendación de inversión.
 
+## Consulta cartera
+
+El botón **Consulta cartera**, abajo a la derecha, abre un chat para preguntar por la cartera o por cualquier empresa. Está en `src/chat.py`:
+
+- Usa el SDK oficial de Anthropic con el modelo `claude-opus-5-5`. Si el modelo rechaza una pregunta, la API la reintenta sola con otro modelo (parámetro `fallbacks`).
+- Tiene cinco herramientas de solo lectura que llaman a las funciones de `src/etl.py`: la cartera (posiciones, volatilidad prevista y grupo de cada activo), el perfil de una empresa, sus datos financieros, sus noticias y sus precios. Sirven también para empresas que no están en la cartera.
+- El bucle es sencillo: se manda la pregunta, y mientras Claude pida herramientas se ejecutan y se le devuelven los resultados, con un máximo de 5 rondas.
+- Las instrucciones le limitan a preguntas de finanzas, mercados, empresas o la cartera. A cualquier otra cosa responde que solo puede contestar preguntas sobre finanzas o sobre la cartera. Tampoco dice qué comprar o vender.
+- La conversación se guarda en la sesión del navegador y se mandan como mucho los 9 últimos mensajes.
+
+Necesita la variable de entorno `ANTHROPIC_API_KEY`, en el `.env` en local y en las variables de entorno de Render. Sin ella el chat avisa de que no puede responder y el resto de la app funciona igual.
+
 ## Tecnologías
 
 | Uso | Tecnología |
@@ -159,6 +171,7 @@ El modelo da una estimación de riesgo y no una recomendación de inversión.
 | Fuentes externas | API de Fiscal AI |
 | Visualización | Plotly y Dash |
 | Modelos | scikit-learn y joblib |
+| Consulta cartera | SDK de Anthropic (`anthropic`) |
 | Despliegue | Render con gunicorn |
 | Versionado | Git y GitHub |
 
@@ -169,12 +182,13 @@ hub-cartera-inversion/
 │
 ├── src/
 │   ├── __init__.py
+│   ├── chat.py          # Consulta cartera con Claude y herramientas
 │   ├── etl.py           # Carga, limpieza y cálculo de KPIs
 │   ├── graphics.py      # Gráficas Plotly
 │   └── model.py         # Entrenamiento e inferencia de modelos
 │
 ├── assets/
-│   └── style.css        # Estilo mínimo para el móvil
+│   └── style.css        # Estilo de la app y del móvil
 │
 ├── data/                # Datos de ejemplo y ficheros generados
 ├── models/              # Modelos entrenados (joblib)
@@ -235,7 +249,7 @@ URL pública: https://hub-cartera-inversion.onrender.com
 | 6. Modelos | Volatilidad del mes siguiente y agrupación de los activos que se mueven juntos | Hecho |
 | 7. Despliegue | Despliegue en Render, adaptación al móvil y pruebas | Hecho |
 | 8. Ampliación | Subida del extracto y precio manual de los fondos desde la app (`dcc.Upload` y `dcc.Input`), guardado en GitHub y estructura de capital | Hecho |
-| 9. Chat | Chat sobre la cartera con Claude y las funciones de Fiscal AI como herramientas | Pendiente |
+| 9. Chat | Chat sobre la cartera con Claude y las funciones de Fiscal AI como herramientas | Hecho |
 | 10. Cierre | Documentación y presentación final | En curso |
 
 ## Aviso
