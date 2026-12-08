@@ -74,10 +74,10 @@ Al principio usaba Yahoo Finance para los precios, pero lo quité porque no es u
 
 Para probar la app sin subir datos personales uso `data/operaciones_ejemplo.xlsx`, una cartera sintética con precios reales de cierre:
 
-- **7 acciones:** ROVI, Iberdrola, Inditex, ASM International, Amazon, Microsoft y STERIS.
+- **17 acciones:** ROVI, Iberdrola, Inditex, Santander, ASM International, ASML, Pfisterer, SAP, LVMH, Novo Nordisk, Amazon, Microsoft, NVIDIA, Alphabet, JPMorgan, Coca-Cola y STERIS.
 - **2 ETFs:** iShares MSCI World y iShares Core S&P 500, con compras periódicas.
 - **1 fondo de gestión activa:** Arbarin SICAV, con su valor liquidativo mensual metido a mano.
-- 92 operaciones entre 2024 y 2026, con compras, ventas, dividendos y comisiones. Los precios de las operaciones están en euros.
+- 131 operaciones entre 2024 y 2026, con compras, ventas, dividendos y comisiones. Los precios de las operaciones están en euros.
 
 Los extractos reales van en `data/privado/`, que está en el `.gitignore`.
 
@@ -94,7 +94,7 @@ Sigo el esquema visto en clase: datos → limpieza → KPIs → modelo → visua
 1. **Ingesta** (`src/etl.py`). Lectura del extracto con una función única de carga para CSV, JSON y Excel. Descarga de precios, perfiles y noticias desde la API de Fiscal AI con `requests`. Si el extracto trae un ISIN que no está en `data/activos.csv`, se añade solo como fondo con precio manual.
 2. **Validación y limpieza** con pandas. Normalización de columnas, conversión de tipos con `to_numeric(errors="coerce")` y `to_datetime`, eliminación de duplicados, separación de filas válidas y erróneas. Los precios en dólares se pasan a euros con el tipo de cambio de FXE.
 3. **Cálculo de KPIs.** Posiciones y precio medio, valor de mercado, plusvalías realizadas y latentes, dividendos y pesos. Uso `groupby` para la composición y series temporales para la rentabilidad acumulada (ponderada en el tiempo, descontando las aportaciones), la volatilidad y el drawdown.
-4. **Exportación.** Los datos limpios y los resúmenes se guardan en CSV. La app los recalcula sola cada vez que arranca: descarga los datos, calcula la cartera y entrena los modelos.
+4. **Exportación.** Los datos limpios y los resúmenes se guardan en CSV. Al arrancar, la app enseña los últimos CSV guardados y en segundo plano (`threading`) descarga los datos, recalcula la cartera y reentrena los modelos. Así arranca al momento aunque el servidor gratuito de Render sea lento.
 5. **Visualización** (`src/graphics.py` y `app.py`). Gráficas Plotly y tablas en Dash con callbacks y componentes core (botones, dropdowns, date pickers y checklists) para moverse entre secciones y filtrar por activo, periodo o tipo de operación.
 
 ## Modelo de predicción
@@ -116,31 +116,32 @@ Probé también ElasticNet, Ridge, RandomForest y GradientBoosting con las misma
 
 ### Diversificación
 
-- **Grupos.** Clustering jerárquico (`AgglomerativeClustering`, enlace medio) sobre 1 − correlación de las rentabilidades semanales en euros de los últimos 5 años. El número de grupos lo elijo con el silhouette score. Uso rentabilidades semanales porque las bolsas de Madrid y Nueva York cierran a horas distintas y con datos diarios las correlaciones salen más bajas de lo que son. Cada grupo toma el nombre de la región que más se repite en él.
-- **Validación.** Cada año desde 2013 agrupo con los 5 años anteriores y mido el silhouette de esos grupos con los 3 años siguientes, y si los grupos coinciden con los del año anterior (adjusted Rand index).
+- **Grupos.** Clustering jerárquico (`AgglomerativeClustering`, enlace medio) sobre 1 − correlación de las rentabilidades semanales en euros de los últimos 5 años. Antes quito a cada activo el movimiento común con el S&P 500 (su beta por el rendimiento del índice): si no, todo se mueve con el mercado y el clustering solo separa los defensivos del resto. El número de grupos lo elijo con el silhouette score. Uso rentabilidades semanales porque las bolsas de Madrid y Nueva York cierran a horas distintas. Cada grupo toma el nombre del sector que más se repite en él.
+- **Validación.** Cada año desde 2013 agrupo con los 5 años anteriores y miro la correlación de los 3 años siguientes dentro de cada grupo y entre grupos, y si los grupos coinciden con los del año anterior (adjusted Rand index).
 - **Riesgo de la cartera.** Combino la volatilidad prevista de cada activo con la matriz de correlaciones y los pesos actuales para sacar la volatilidad prevista de la cartera y el riesgo que aporta cada activo y cada grupo. El ratio de diversificación es la suma de las volatilidades por su peso entre la volatilidad de la cartera.
 
-Probé también K-Means sobre rentabilidad y volatilidad, y PCA de los rendimientos con K-Means y clustering jerárquico. Con PCA el silhouette sube a 0,6, pero los grupos se sostienen peor en los años siguientes, así que lo descarté.
+Probé también K-Means sobre rentabilidad y volatilidad, PCA de los rendimientos y el clustering sobre las correlaciones sin quitar el mercado. Con PCA el silhouette sube a 0,6, pero los grupos se sostienen peor en los años siguientes, así que lo descarté.
 
 ### Resultados con la cartera de ejemplo
 
-Validación de 2019 a 2026 en los 9 activos con precio diario:
+Validación de 2019 a 2026 en los 19 activos con precio diario:
 
-| | Modelo anterior (ElasticNet por activo, 5 años) | Modelo actual | Sin modelo (se repite la del mes anterior) |
-| --- | --- | --- | --- |
-| Error medio (MAE) | 7,48 p.p. | 6,75 p.p. | 9,19 p.p. |
-| R² medio por activo | 0,04 | 0,16 | −0,34 |
-| R² con todos los activos | 0,35 | 0,43 | 0,10 |
-| Acierto de si sube o baja | 69 % | 73 % | – |
-| Volatilidad real dentro del rango del 80 % | – | 79 % | – |
+| | Modelo | Sin modelo (se repite la del mes anterior) |
+| --- | --- | --- |
+| Error medio (MAE) | 7,32 p.p. | 9,84 p.p. |
+| R² con todos los activos | 0,41 | 0,08 |
+| R² con todos los activos, en logaritmos | 0,53 | – |
+| R² medio por activo (sin Pfisterer) | 0,16 | −0,33 |
+| Acierto de si sube o baja | 72 % | – |
+| Volatilidad real dentro del rango del 80 % | 79 % | – |
 
-- El error baja en los 9 activos. Por ejemplo, en Inditex pasa de 8,10 a 5,73 puntos (R² 0,23) y en Amazon de 11,61 a 8,06 (R² 0,23). ROVI es el más difícil (R² −0,07): su volatilidad depende sobre todo de noticias propias.
-- El mes de marzo de 2020 no lo predice ningún modelo y es el que más baja el R².
-- **Clustering.** El silhouette elige 2 grupos (0,29): España (ROVI, Iberdrola e Inditex, correlación media 0,23) y EEUU (los dos ETFs, Amazon, Microsoft, ASM International y STERIS, 0,48). Fuera de muestra el silhouette medio es 0,28 y los grupos se repiten de un año a otro en 9 de 10 años.
-- **Riesgo de la cartera.** El bloque de EEUU es el 76 % del peso con precio diario y el 89 % del riesgo. ASM International pesa un 8 % y aporta un 19 % del riesgo. La volatilidad prevista de la cartera a 21 sesiones se equivoca de media 4,33 puntos desde 2019, frente a 5,53 sin modelo.
+- El error baja en los 19 activos. Por ejemplo, en Inditex pasa de 8,10 a 5,71 puntos (R² 0,25) y en JPMorgan de 8,75 a 6,92 (R² 0,27). ROVI es el más difícil (R² −0,07): su volatilidad depende sobre todo de noticias propias. Pfisterer solo tiene un año de validación porque salió a bolsa en mayo de 2025.
+- **Techo del R².** La volatilidad de 21 sesiones se mide con solo 21 rendimientos y tiene mucho ruido. Si divido cada mes en sesiones pares e impares y comparo las dos mitades, la fiabilidad media de la medida es 0,68: es el R² que tendría un modelo que conociera exactamente la volatilidad de ese mes. El modelo llega a 0,41, y lo que falta son sobre todo sustos que nadie puede prever (marzo de 2020, abril de 2025). Probé también RandomForest, HistGradientBoosting, una media de lineal y árboles y el horizonte de 63 sesiones, y ninguno mejora a la regresión lineal.
+- **Clustering.** El silhouette elige 6 grupos (0,17): semiconductores (ASML, ASM International y NVIDIA), grandes tecnológicas (Amazon, Microsoft, Alphabet y SAP), consumo y bancos (Inditex, LVMH, Santander y JPMorgan), índices y defensivos (los dos ETFs, STERIS y Coca-Cola), salud y eléctricas (ROVI, Novo Nordisk e Iberdrola) y Pfisterer. El silhouette es bajo porque las correlaciones entre acciones son moderadas, pero los grupos se cumplen: en los 3 años siguientes la correlación media dentro de cada grupo es 0,50 y entre grupos 0,31, y de un año a otro coinciden con un índice de Rand de 0,79.
+- **Riesgo de la cartera.** Los semiconductores son el 16 % del peso con precio diario y el 36 % del riesgo: ASML pesa un 8 % y aporta un 17 %. La volatilidad prevista de la cartera a 21 sesiones es del 15,6 %, con un ratio de diversificación de 1,61, y desde 2019 se equivoca de media 4,77 puntos, frente a 6,05 sin modelo.
 - Los fondos con precio manual no entran en los modelos porque no tienen precio diario.
 
-Los modelos se reentrenan al arrancar la app (o con `python -m src.model`) y el de volatilidad se guarda en `models/volatilidad.joblib`.
+Los modelos se reentrenan en segundo plano al arrancar la app (o con `python -m src.model`) y el de volatilidad se guarda en `models/volatilidad.joblib`.
 
 El modelo da una estimación de riesgo y no una recomendación de inversión.
 
@@ -203,7 +204,7 @@ La app queda disponible en http://127.0.0.1:8050/
 
 La API de Fiscal AI necesita una clave. Va en el fichero `.env`, que está en el `.gitignore` y nunca se sube al repositorio. Sin clave la app funciona igual con los últimos datos guardados.
 
-Al arrancar, la app descarga los datos y entrena los modelos. También se puede hacer a mano:
+Al arrancar, la app descarga los datos y entrena los modelos en segundo plano. También se puede hacer a mano:
 
 ```bash
 python -m src.etl

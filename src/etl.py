@@ -141,23 +141,6 @@ def pasar_a_euros(precios: pd.DataFrame, cambio: pd.DataFrame) -> pd.DataFrame:
     return df[["fecha", "ticker", "precio", "divisa"]]
 
 
-def descargar_precios_cartera(
-    activos: pd.DataFrame, cambio: pd.DataFrame
-) -> pd.DataFrame:
-    tablas = []
-    for i in range(len(activos)):
-        if activos.loc[i, "clase"] in clases_fiscal:
-            precios = descargar_precios(
-                activos.loc[i, "ticker"],
-                activos.loc[i, "clase"],
-                activos.loc[i, "mercado"],
-            )
-            tablas.append(pasar_a_euros(precios, cambio))
-    precios = pd.concat(tablas, ignore_index=True)
-    precios.to_csv(DATA_DIR / "precios_fiscal.csv", index=False)
-    return precios
-
-
 def descargar_precios_modelo(
     activos: pd.DataFrame, cambio: pd.DataFrame
 ) -> pd.DataFrame:
@@ -173,6 +156,9 @@ def descargar_precios_modelo(
             tablas.append(pasar_a_euros(precios, cambio))
     precios = pd.concat(tablas, ignore_index=True)
     precios.to_csv(DATA_DIR / "precios_modelo.csv", index=False)
+    inicio = precios["fecha"].max() - pd.DateOffset(years=5)
+    recientes = precios[precios["fecha"] >= inicio]
+    recientes.to_csv(DATA_DIR / "precios_fiscal.csv", index=False)
     return precios
 
 
@@ -354,7 +340,7 @@ def descargar_ratio_diario(ticker: str, exchange: str, ratio: str) -> pd.DataFra
         )
     )
     if response.status_code != 200:
-        raise ValueError(f"No se ha podido descargar {ratio} de {ticker}")
+        return pd.DataFrame({"fecha": pd.to_datetime([]), "ratio": []})
 
     df = pd.DataFrame(response.json())
     df["fecha"] = pd.to_datetime(df["date"])
@@ -402,7 +388,9 @@ def descargar_resultados(ticker: str, exchange: str = "BME") -> pd.DataFrame:
 
 
 def nivel_deuda(deuda_neta_ebitda: float) -> str:
-    if deuda_neta_ebitda <= 0:
+    if deuda_neta_ebitda is None or pd.isna(deuda_neta_ebitda):
+        return "Sin dato"
+    elif deuda_neta_ebitda <= 0:
         return "Caja neta"
     elif deuda_neta_ebitda <= 1.5:
         return "Poca deuda"
@@ -729,7 +717,6 @@ def fichero_operaciones() -> str:
 
 def descargar_datos(activos: pd.DataFrame) -> None:
     cambio = descargar_cambio()
-    descargar_precios_cartera(activos, cambio)
     descargar_precios_modelo(activos, cambio)
     descargar_mercado()
     descargar_indices(cambio)

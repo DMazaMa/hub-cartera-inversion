@@ -8,6 +8,17 @@ verde = "#1a7f4b"
 rojo = "#b42318"
 fondo = "#fbfbf9"
 
+colores_grupos = [
+    negro,
+    "#2c5c9a",
+    verde,
+    rojo,
+    gris,
+    "#8a6d1f",
+    "#5b4a8a",
+    "#2f7f86",
+]
+
 colores_pie = [
     "#0b0b0c",
     "#2e2e2c",
@@ -360,7 +371,7 @@ def grafico_riesgo(riesgo: pd.DataFrame) -> go.Figure:
         title="Peso y riesgo aportado por activo",
         barmode="group",
         xaxis_title="%",
-        height=450,
+        height=150 + 34 * len(df),
         legend=dict(orientation="h", y=-0.15),
         margin=dict(l=40, r=20, t=60, b=40),
     )
@@ -410,7 +421,7 @@ def grafico_grupos(grupos: pd.DataFrame) -> go.Figure:
                 mode="markers+text",
                 text=df["nombre"],
                 textposition="top center",
-                marker=dict(color=[negro, gris, rojo, verde][i], size=14),
+                marker=dict(color=colores_grupos[i], size=14),
                 name=nombres_grupos[i],
             )
         )
@@ -446,7 +457,7 @@ def grafico_correlaciones(
     )
     fig.update_layout(
         title="Correlación de las rentabilidades semanales",
-        height=500,
+        height=200 + 26 * len(orden),
         margin=dict(l=40, r=20, t=60, b=40),
     )
     return estilo(fig)
@@ -566,7 +577,7 @@ def grafico_deuda(perfiles: pd.DataFrame) -> go.Figure:
         )
     fig.update_layout(
         title="Deuda neta / EBITDA",
-        height=350,
+        height=150 + 28 * len(df),
         legend=dict(orientation="h", y=-0.2),
         margin=dict(l=20, r=20, t=40, b=20),
     )

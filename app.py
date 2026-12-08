@@ -1,4 +1,5 @@
 import base64
+import threading
 from pathlib import Path
 
 import pandas as pd
@@ -21,14 +22,22 @@ from src.graphics import grafico_riesgo, grafico_riesgo_cartera
 from src.model import agrupar_activos, entrenar_modelos, riesgo_cartera
 from src.model import validar_riesgo_cartera
 
-try:
-    recuperar_datos_privados()
-except Exception as error:
-    print("No se han podido recuperar los datos guardados:", error)
-actualizar_datos(fichero_operaciones())
-entrenar_modelos()
-agrupar_activos()
-validar_riesgo_cartera()
+
+def actualizar_todo() -> None:
+    try:
+        recuperar_datos_privados()
+    except Exception as error:
+        print("No se han podido recuperar los datos guardados:", error)
+    actualizar_datos(fichero_operaciones())
+    try:
+        entrenar_modelos()
+        agrupar_activos()
+        validar_riesgo_cartera()
+    except Exception as error:
+        print("No se han podido entrenar los modelos:", error)
+
+
+threading.Thread(target=actualizar_todo).start()
 
 tipos_noticia = {
     "financing": "Financiación",
@@ -432,7 +441,6 @@ def seccion_cartera(
     con_real = historico.dropna(subset=["real"])
     error = (con_real["real"] - con_real["prevista"]).abs().mean()
     error_ingenuo = (con_real["real"] - con_real["ingenua"]).abs().mean()
-    mismos = (validacion["estabilidad"] == 1).sum()
     tarjetas_riesgo = [
         tarjeta("Volatilidad prevista 21 sesiones", formato(vol_cartera, " %")),
         tarjeta("Sin diversificar", formato(suma_riesgos, " %")),
@@ -481,21 +489,20 @@ def seccion_cartera(
                     html.P(
                         children=[
                             "Clustering jerárquico sobre 1 - correlación de las"
-                            " rentabilidades semanales en euros (5 años). Número de"
+                            " rentabilidades semanales en euros (5 años), quitando"
+                            " antes el movimiento común con el S&P 500. Número de"
                             " grupos elegido por silhouette ("
                             + formato(silhouette["silhouette"].max(), "")
                             + "). Validación desde "
                             + str(validacion["anio"].min())
-                            + ": grupos de cada año comparados con los 3 años"
-                            " siguientes, silhouette fuera de muestra de "
-                            + formato(validacion["silhouette_fuera"].mean(), "")
-                            + " y mismos grupos que el año anterior en "
-                            + str(mismos)
-                            + " de "
-                            + str(len(validacion) - 1)
-                            + " años. Riesgo aportado con la volatilidad prevista"
-                            " de cada activo. Excluidos los fondos sin precio"
-                            " diario."
+                            + ": con los grupos de cada año, la correlación de los"
+                            " 3 años siguientes es de "
+                            + formato(validacion["correlacion_dentro"].mean(), "")
+                            + " dentro de cada grupo y de "
+                            + formato(validacion["correlacion_entre"].mean(), "")
+                            + " entre grupos. Riesgo aportado con la volatilidad"
+                            " prevista de cada activo. Excluidos los fondos sin"
+                            " precio diario."
                         ],
                         className="nota",
                     ),
@@ -1100,18 +1107,18 @@ def actualizar_ficha(isin):
 def actualizar_modelo(isin):
     posiciones = leer_csv("posiciones.csv")
     posicion = posiciones[posiciones["isin"] == isin].iloc[0]
-    if posicion["manual"]:
+    volatilidad = leer_csv("volatilidad.csv")
+    volatilidad = volatilidad[volatilidad["ticker"] == posicion["ticker"]]
+    metricas = leer_csv("metricas_modelos.csv")
+    if posicion["manual"] or len(volatilidad) == 0:
         aviso = html.P(
-            children=["Sin precio diario: modelo no disponible."],
+            children=["Sin precio diario o con menos de 6 meses de cotización."],
             className="nota",
         )
         return (go.Figure(data=[], layout={}), {"display": "none"}, [aviso])
     else:
-        ticker = posicion["ticker"]
-        volatilidad = leer_csv("volatilidad.csv")
-        volatilidad = volatilidad[volatilidad["ticker"] == ticker]
-        metricas = leer_csv("metricas_modelos.csv")
-        resultado = metricas[metricas["ticker"] == ticker].iloc[0]
+        resultado = metricas[metricas["ticker"] == posicion["ticker"]].iloc[0]
+        todos = metricas[metricas["ticker"] == "Todos"].iloc[0]
         ultima = volatilidad.iloc[-1]
         rango = (
             formato(ultima["inferior"], "") + " - " + formato(ultima["superior"], " %")
@@ -1130,11 +1137,19 @@ def actualizar_modelo(isin):
             tarjeta("Acierto subida o bajada", formato(resultado["acierto"], " %")),
             html.P(
                 children=[
-                    "Validación desde 2019: R² de "
+                    "Validación desde 2019 en este activo: R² de "
                     + formato(resultado["r2"], "")
                     + " y volatilidad real dentro del rango en el "
                     + formato(resultado["cobertura"], " %")
-                    + " de los días."
+                    + " de los días. Con todos los activos: R² de "
+                    + formato(todos["r2"], "")
+                    + " ("
+                    + formato(todos["r2_log"], "")
+                    + " en logaritmos) y error medio de "
+                    + formato(todos["mae"], " p.p.")
+                    + " frente a "
+                    + formato(todos["mae_ingenuo"], " p.p.")
+                    + " sin modelo."
                 ],
                 className="nota",
             ),

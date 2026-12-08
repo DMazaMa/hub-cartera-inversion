@@ -14,7 +14,7 @@ Ficheros de datos que usa la aplicación.
 | `mercado.csv` | Fiscal AI | S&P 500 (SPY), Euro Stoxx 50 (FEZ) y futuros del VIX a 1 y 5 meses (VIXY y VIXM) desde 2005 |
 | Ficheros limpios y resúmenes (`.csv`) | Generados por `src/etl.py` y `src/model.py` | Datos que pinta la app |
 | `correlaciones.csv`, `grupos.csv` y `silhouette.csv` | `src/model.py` | Diversificación de la cartera |
-| `validacion_grupos.csv` | `src/model.py` | Silhouette dentro y fuera de muestra y estabilidad de los grupos cada año desde 2013 |
+| `validacion_grupos.csv` | `src/model.py` | Silhouette, correlación de los 3 años siguientes dentro y entre grupos y estabilidad de los grupos cada año desde 2013 |
 | `volatilidad.csv` y `metricas_modelos.csv` | `src/model.py` | Volatilidad prevista y real desde 2019 con su rango, y errores del modelo por activo |
 | `riesgo_cartera.csv` | `src/model.py` | Volatilidad prevista y real de la cartera a final de cada mes desde 2019 |
 | `noticias.csv` y `perfiles.csv` | Fiscal AI | Noticias, perfil y estructura de capital de cada empresa |

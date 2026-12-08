@@ -53,8 +53,8 @@ variables_mercado = [
 
 
 def volatilidad(rendimiento: pd.Series, sesiones: int) -> pd.Series:
-    vol = rendimiento.rolling(sesiones).std() * (252**0.5)
-    return np.log(vol.clip(lower=2))
+    vol = rendimiento.rolling(sesiones, min_periods=min(sesiones, 126)).std()
+    return np.log((vol * (252**0.5)).clip(lower=2))
 
 
 def volatilidad_ewma(rendimiento: pd.Series) -> pd.Series:
@@ -101,8 +101,8 @@ def crear_variables(serie: pd.DataFrame, fechas: list) -> pd.DataFrame:
 
     df["rent_21"] = df["precio"].pct_change(21) * 100
     df["rent_63"] = df["precio"].pct_change(63) * 100
-    df["nivel"] = df["vol_21"].expanding(252).mean()
-    df["nivel_3a"] = df["vol_21"].rolling(756, min_periods=252).mean()
+    df["nivel"] = df["vol_21"].expanding(126).mean()
+    df["nivel_3a"] = df["vol_21"].rolling(756, min_periods=126).mean()
 
     df["volatilidad"] = df["rendimiento"].rolling(21).std() * (252**0.5)
     df["vol_futura"] = df["volatilidad"].shift(-ventana)
@@ -204,25 +204,32 @@ def validar_modelo(datos: pd.DataFrame, columnas: list) -> pd.DataFrame:
     return pd.concat(tablas, ignore_index=True)
 
 
+def metricas_activo(df: pd.DataFrame, nombre: str) -> dict:
+    df = df.dropna(subset=["vol_futura"])
+    metricas = regression_report(df["vol_futura"], df["prediccion"], nombre)
+    metricas["r2_log"] = float(
+        r2_score(np.log(df["vol_futura"].clip(lower=2)), np.log(df["prediccion"]))
+    )
+    metricas["mae_ingenuo"] = float(
+        mean_absolute_error(df["vol_futura"], df["volatilidad"])
+    )
+    metricas["r2_ingenuo"] = float(r2_score(df["vol_futura"], df["volatilidad"]))
+    dentro = (df["vol_futura"] >= df["inferior"]) & (df["vol_futura"] <= df["superior"])
+    metricas["cobertura"] = dentro.mean() * 100
+    sube = df["vol_futura"] > df["volatilidad"]
+    sube_prevista = df["prediccion"] > df["volatilidad"]
+    metricas["acierto"] = (sube == sube_prevista).mean() * 100
+    metricas["ticker"] = nombre
+    metricas["inicio_test"] = df["fecha"].min()
+    return metricas
+
+
 def metricas_modelo(validacion: pd.DataFrame) -> pd.DataFrame:
-    filas = []
+    filas = [metricas_activo(validacion, "Todos")]
     for ticker in validacion["ticker"].unique():
-        df = validacion[validacion["ticker"] == ticker].dropna(subset=["vol_futura"])
-        metricas = regression_report(df["vol_futura"], df["prediccion"], ticker)
-        metricas["mae_ingenuo"] = float(
-            mean_absolute_error(df["vol_futura"], df["volatilidad"])
+        filas.append(
+            metricas_activo(validacion[validacion["ticker"] == ticker], ticker)
         )
-        metricas["r2_ingenuo"] = float(r2_score(df["vol_futura"], df["volatilidad"]))
-        dentro = (df["vol_futura"] >= df["inferior"]) & (
-            df["vol_futura"] <= df["superior"]
-        )
-        metricas["cobertura"] = dentro.mean() * 100
-        sube = df["vol_futura"] > df["volatilidad"]
-        sube_prevista = df["prediccion"] > df["volatilidad"]
-        metricas["acierto"] = (sube == sube_prevista).mean() * 100
-        metricas["ticker"] = ticker
-        metricas["inicio_test"] = df["fecha"].min()
-        filas.append(metricas)
     return pd.DataFrame(filas)
 
 
@@ -239,11 +246,6 @@ def entrenar_modelos() -> pd.DataFrame:
     datos = datos.dropna(subset=columnas).reset_index(drop=True)
 
     validacion = validar_modelo(datos, columnas)
-    con_objetivo = validacion.dropna(subset=["vol_futura"])
-    regression_report(con_objetivo["vol_futura"], con_objetivo["prediccion"], "test")
-    regression_report(
-        con_objetivo["vol_futura"], con_objetivo["volatilidad"], "ingenuo"
-    )
 
     train = datos[datos["objetivo"].notna()]
     reg = LinearRegression()
@@ -261,8 +263,8 @@ def entrenar_modelos() -> pd.DataFrame:
     metricas.to_csv(DATA_DIR / "metricas_modelos.csv", index=False)
     columnas_guardar = ["fecha", "ticker", "volatilidad", "vol_futura"]
     columnas_guardar = columnas_guardar + ["prediccion", "inferior", "superior"]
-    validacion = validacion[columnas_guardar].round(2)
-    validacion.to_csv(DATA_DIR / "volatilidad.csv", index=False)
+    validacion = validacion[columnas_guardar]
+    validacion.to_csv(DATA_DIR / "volatilidad.csv", index=False, float_format="%.2f")
     return metricas
 
 
@@ -290,6 +292,24 @@ def rendimientos_semanales(
     return semanal.pct_change().iloc[1:]
 
 
+def quitar_mercado(rendimientos: pd.DataFrame, mercado: pd.Series) -> pd.DataFrame:
+    residuos = pd.DataFrame(index=rendimientos.index)
+    for ticker in rendimientos.columns:
+        datos = pd.concat([rendimientos[ticker], mercado], axis=1).dropna()
+        beta = np.cov(datos.iloc[:, 0], datos.iloc[:, 1])[0, 1] / datos.iloc[:, 1].var()
+        residuos[ticker] = rendimientos[ticker] - beta * mercado
+    return residuos
+
+
+def rendimientos_grupos(
+    precios: pd.DataFrame, mercado: pd.DataFrame, inicio, fin
+) -> pd.DataFrame:
+    sp500 = mercado[mercado["ticker"] == "sp500"]
+    rendimientos = rendimientos_semanales(pd.concat([precios, sp500]), inicio, fin)
+    rendimientos = rendimientos.dropna(axis=1, thresh=40)
+    return quitar_mercado(rendimientos.drop(columns=["sp500"]), rendimientos["sp500"])
+
+
 def correlaciones_activos(rendimientos: pd.DataFrame) -> pd.DataFrame:
     correlaciones = rendimientos.corr(min_periods=40).fillna(0)
     for ticker in correlaciones.columns:
@@ -297,9 +317,16 @@ def correlaciones_activos(rendimientos: pd.DataFrame) -> pd.DataFrame:
     return correlaciones
 
 
+def distancias_activos(correlaciones: pd.DataFrame) -> pd.DataFrame:
+    distancias = (1 - correlaciones).clip(lower=0)
+    for ticker in distancias.columns:
+        distancias.loc[ticker, ticker] = 0
+    return distancias
+
+
 def agrupar(correlaciones: pd.DataFrame) -> tuple[list, list]:
-    distancias = 1 - correlaciones
-    K = range(2, min(6, len(correlaciones)))
+    distancias = distancias_activos(correlaciones)
+    K = range(2, min(9, len(correlaciones)))
     silhouettes = []
     etiquetas = []
     for k in K:
@@ -314,32 +341,42 @@ def agrupar(correlaciones: pd.DataFrame) -> tuple[list, list]:
     return list(etiquetas[mejor]), silhouettes
 
 
-def silhouette_fuera(etiquetas: list, correlaciones: pd.DataFrame) -> float:
-    distancias = (1 - correlaciones).clip(lower=0)
-    for ticker in distancias.columns:
-        distancias.loc[ticker, ticker] = 0
-    return silhouette_score(distancias, etiquetas, metric="precomputed")
+def correlacion_dentro_entre(
+    etiquetas: list, correlaciones: pd.DataFrame
+) -> tuple[float, float]:
+    dentro = []
+    entre = []
+    for i in range(len(etiquetas)):
+        for j in range(i + 1, len(etiquetas)):
+            if etiquetas[i] == etiquetas[j]:
+                dentro.append(correlaciones.iloc[i, j])
+            else:
+                entre.append(correlaciones.iloc[i, j])
+    return np.mean(dentro), np.mean(entre)
 
 
-def validar_grupos(precios: pd.DataFrame) -> pd.DataFrame:
+def validar_grupos(precios: pd.DataFrame, mercado: pd.DataFrame) -> pd.DataFrame:
     filas = []
     anteriores = None
     ultimo = precios["fecha"].max() - pd.DateOffset(years=3)
     for anio in range(2013, ultimo.year + 1):
         fin = pd.Timestamp(str(anio) + "-11-30")
-        pasado = rendimientos_semanales(precios, fin - pd.DateOffset(years=5), fin)
-        futuro = rendimientos_semanales(precios, fin, fin + pd.DateOffset(years=3))
+        pasado = rendimientos_grupos(
+            precios, mercado, fin - pd.DateOffset(years=5), fin
+        )
         etiquetas, silhouettes = agrupar(correlaciones_activos(pasado))
+        futuro = rendimientos_semanales(precios, fin, fin + pd.DateOffset(years=3))
+        futuro = correlaciones_activos(futuro[pasado.columns])
+        dentro, entre = correlacion_dentro_entre(etiquetas, futuro)
         fila = {
             "anio": anio,
             "grupos": len(set(etiquetas)),
-            "silhouette_dentro": max(silhouettes),
-            "silhouette_fuera": silhouette_fuera(
-                etiquetas, correlaciones_activos(futuro)
-            ),
+            "silhouette": max(silhouettes),
+            "correlacion_dentro": dentro,
+            "correlacion_entre": entre,
             "estabilidad": None,
         }
-        if anteriores is not None:
+        if anteriores is not None and len(anteriores) == len(etiquetas):
             fila["estabilidad"] = adjusted_rand_score(anteriores, etiquetas)
         anteriores = etiquetas
         filas.append(fila)
@@ -348,14 +385,17 @@ def validar_grupos(precios: pd.DataFrame) -> pd.DataFrame:
 
 def nombrar_grupos(grupos: pd.DataFrame) -> pd.DataFrame:
     activos = leer_activos()
-    region = dict(zip(activos["ticker"], activos["region"]))
+    sector = dict(zip(activos["ticker"], activos["sector"]))
     nombres = {}
     for grupo in sorted(grupos["grupo"].unique()):
-        tickers = grupos.loc[grupos["grupo"] == grupo, "ticker"]
-        regiones = []
-        for ticker in tickers:
-            regiones.append(region[ticker])
-        nombres[grupo] = grupo + " · " + pd.Series(regiones).value_counts().index[0]
+        sectores = []
+        for ticker in grupos.loc[grupos["grupo"] == grupo, "ticker"]:
+            sectores.append(sector[ticker])
+        conteo = pd.Series(sectores).value_counts()
+        nombre = conteo.index[0]
+        if len(conteo) > 1 and conteo.iloc[1] == conteo.iloc[0]:
+            nombre = nombre + " y " + conteo.index[1]
+        nombres[grupo] = grupo + " · " + nombre
     grupos["grupo"] = grupos["grupo"].map(nombres)
     return grupos
 
@@ -363,27 +403,29 @@ def nombrar_grupos(grupos: pd.DataFrame) -> pd.DataFrame:
 def agrupar_activos(fichero: str = "precios_modelo.csv") -> pd.DataFrame:
     precios = pd.read_csv(DATA_DIR / fichero, parse_dates=["fecha"])
     precios = precios[precios["ticker"].isin(tickers_diarios())]
+    mercado = pd.read_csv(DATA_DIR / "mercado.csv", parse_dates=["fecha"])
     fin = precios["fecha"].max()
-    rendimientos = rendimientos_semanales(precios, fin - pd.DateOffset(years=5), fin)
-    correlaciones = correlaciones_activos(rendimientos)
-    etiquetas, silhouettes = agrupar(correlaciones)
+    inicio = fin - pd.DateOffset(years=5)
+    residuos = rendimientos_grupos(precios, mercado, inicio, fin)
+    etiquetas, silhouettes = agrupar(correlaciones_activos(residuos))
     print("grupos:", len(set(etiquetas)), "| silhouette:", round(max(silhouettes), 4))
 
     grupo_ticker = {}
-    for i in range(len(correlaciones.columns)):
-        grupo_ticker[correlaciones.columns[i]] = "Grupo " + str(etiquetas[i] + 1)
-    recientes = precios[precios["fecha"] > fin - pd.DateOffset(years=5)]
-    df = variables_activos(recientes)
+    for i in range(len(residuos.columns)):
+        grupo_ticker[residuos.columns[i]] = "Grupo " + str(etiquetas[i] + 1)
+    recientes = precios[precios["ticker"].isin(residuos.columns)]
+    df = variables_activos(recientes[recientes["fecha"] > inicio])
     grupo = []
     for ticker in df["ticker"]:
         grupo.append(grupo_ticker[ticker])
     df["grupo"] = grupo
     df = nombrar_grupos(df)
 
+    correlaciones = correlaciones_activos(rendimientos_semanales(precios, inicio, fin))
     silhouette = pd.DataFrame()
     silhouette["k"] = list(range(2, 2 + len(silhouettes)))
     silhouette["silhouette"] = silhouettes
-    validacion = validar_grupos(precios)
+    validacion = validar_grupos(precios, mercado)
     print(validacion.round(3))
 
     df.to_csv(DATA_DIR / "grupos.csv", index=False)
@@ -398,8 +440,11 @@ def riesgo_cartera(
 ) -> tuple[pd.DataFrame, float]:
     df = posiciones[posiciones["ticker"].isin(correlaciones.columns)].copy()
     df = df.reset_index(drop=True)
-    ultima = volatilidad.dropna(subset=["prediccion"]).groupby("ticker").last()
+    ultima = volatilidad.groupby("ticker").last()
     df["vol_prevista"] = df["ticker"].map(ultima["prediccion"])
+    df["vol_prevista"] = df["vol_prevista"].fillna(
+        df["ticker"].map(ultima["volatilidad"])
+    )
     df["peso_diario"] = df["valor"] / df["valor"].sum() * 100
 
     tickers = df["ticker"].tolist()
@@ -417,23 +462,23 @@ def validar_riesgo_cartera(fichero: str = "precios_modelo.csv") -> pd.DataFrame:
     posiciones = pd.read_csv(DATA_DIR / "posiciones.csv")
     posiciones = posiciones[posiciones["ticker"].isin(volatilidad["ticker"])]
     pesos = posiciones.set_index("ticker")["valor"]
-    pesos = pesos / pesos.sum()
-    tickers = pesos.index.tolist()
 
     tabla = precios.pivot(index="fecha", columns="ticker", values="precio")
-    rendimientos = tabla[tickers].ffill().pct_change()
-    cartera = (rendimientos * pesos.values).sum(axis=1)
+    rendimientos = tabla[pesos.index].ffill().pct_change()
     prevista = volatilidad.pivot(index="fecha", columns="ticker", values="prediccion")
-    prevista = prevista[tickers].ffill()
+    prevista = prevista[pesos.index].ffill()
 
     filas = []
     for fecha in pd.date_range(inicio_validacion, precios["fecha"].max(), freq="ME"):
         dia = prevista.index[prevista.index <= fecha][-1]
+        tickers = prevista.columns[prevista.loc[dia].notna()].tolist()
+        peso = pesos[tickers] / pesos[tickers].sum()
+        cartera = (rendimientos[tickers] * peso.values).sum(axis=1)
         futuro = cartera[cartera.index > dia].iloc[:ventana]
         pasado = cartera[cartera.index <= dia].iloc[-ventana:]
         semanales = rendimientos_semanales(precios, dia - pd.DateOffset(years=5), dia)
         correlaciones = correlaciones_activos(semanales).loc[tickers, tickers].values
-        riesgos = pesos.values * prevista.loc[dia].values
+        riesgos = peso.values * prevista.loc[dia, tickers].values
         fila = {
             "fecha": dia,
             "prevista": (np.outer(riesgos, riesgos) * correlaciones).sum() ** 0.5,
